@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Gwen Chrome Pet</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: rgba(15, 23, 42, 0.92);
+      --border: rgba(56, 189, 248, 0.24);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.14);
+      --pink: #ec4899;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 300px;
+      padding: 14px;
+      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 60%), var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 11px;
+    }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid var(--cyan);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .title-wrap h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #e0f2fe;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+    .dot.off { background: #64748b; box-shadow: none; }
+    .rows {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 10px;
+      transition: border-color 0.15s ease;
+    }
+    .row:hover { border-color: var(--border); }
+    .row-label { display: flex; flex-direction: column; gap: 1px; }
+    .row-label span { font-weight: 600; font-size: 12.5px; }
+    .row-label small { font-size: 10.5px; color: var(--muted); }
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 21px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: #1e293b;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      flex-shrink: 0;
+    }
+    .switch:focus-visible, button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 1px;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+    }
+    .switch[aria-checked="true"] {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--cyan);
+    }
+    .switch[aria-checked="true"]::after {
+      transform: translateX(17px);
+      background: var(--cyan);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+    }
+
+    /* Frosted glass timer card */
+    .timer-card {
+      margin-top: 9px;
+      padding: 10px;
+      border-radius: 12px;
+      background: linear-gradient(155deg, rgba(15, 23, 42, 0.92), rgba(11, 18, 34, 0.86));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 8px 22px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(125, 211, 252, 0.1);
+    }
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9px;
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .mode-tab {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 5px 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-tab.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.18);
+    }
+    .timer-display {
+      margin: 10px 0 8px;
+      text-align: center;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+      color: #e0f2fe;
+      text-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+    .timer-display.alarm {
+      color: #fbcfe8;
+      text-shadow: 0 0 14px rgba(236, 72, 153, 0.65);
+      animation: gwenPulse 0.8s ease-in-out infinite;
+    }
+    @keyframes gwenPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+    .preset-btn {
+      padding: 5px 0;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(30, 41, 59, 0.65);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .preset-btn:hover, .preset-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    .custom-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .custom-row input {
+      width: 56px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(2, 6, 23, 0.65);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .hidden { display: none !important; }
+    .timer-actions {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 6px;
+    }
+    .btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--cyan-soft);
+      color: #e0f2fe;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+    .btn:hover { background: rgba(56, 189, 248, 0.24); border-color: var(--cyan); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: rgba(56, 189, 248, 0.26);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #fff;
+    }
+    .btn-alarm {
+      background: rgba(236, 72, 153, 0.28);
+      border-color: #f472b6;
+      color: #fdf2f8;
+    }
+    .btn-alarm:hover { background: rgba(236, 72, 153, 0.42); border-color: #f472b6; }
+    .btn-ghost {
+      background: rgba(30, 41, 59, 0.6);
+      border-color: rgba(148, 163, 184, 0.22);
+      color: #cbd5e1;
+    }
+    .btn-greet { margin-top: 9px; width: 100%; }
+    .hint {
+      margin-top: 9px;
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: var(--muted);
+      text-align: center;
+    }
+    .hint b { color: var(--cyan); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img class="avatar" src="icons/icon48.png" alt="Gwen" />
+    <div class="title-wrap">
+      <h1>Gwen Chrome Pet</h1>
+      <div class="badge">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Đang hoạt động (30 FPS)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="rows">
+    <div class="row">
+      <div class="row-label">
+        <span>Hiển thị Chibi Gwen</span>
+        <small>Tắt sẽ giải phóng 100% WebGL</small>
+      </div>
+      <button id="toggleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="Hiển thị Chibi Gwen"></button>
+    </div>
+
+    <div class="row">
+      <div class="row-label">
+        <span>Mute âm thanh</span>
+        <small>Tắt tiếng kéo khi tương tác &amp; báo giờ</small>
+      </div>
+      <button id="toggleMuted" class="switch" type="button" role="switch" aria-checked="false" aria-label="Mute âm thanh"></button>
+    </div>
+  </div>
+
+  <section class="timer-card" aria-label="Đồng hồ Gwen">
+    <div class="mode-tabs" role="tablist">
+      <button id="tabCountdown" class="mode-tab active" type="button" role="tab" aria-selected="true">⏳ Đếm ngược</button>
+      <button id="tabStopwatch" class="mode-tab" type="button" role="tab" aria-selected="false">⏱️ Bấm giờ</button>
+    </div>
+
+    <div id="timerDisplay" class="timer-display">25:00</div>
+
+    <div id="countdownConfig">
+      <div class="presets">
+        <button class="preset-btn" type="button" data-min="5">5p</button>
+        <button class="preset-btn" type="button" data-min="15">15p</button>
+        <button class="preset-btn active" type="button" data-min="25">25p</button>
+        <button class="preset-btn" type="button" data-min="45">45p</button>
+      </div>
+      <div class="custom-row">
+        <input id="inputMin" type="number" min="0" max="999" value="25" aria-label="Phút" />
+        <span>phút</span>
+        <input id="inputSec" type="number" min="0" max="59" value="0" aria-label="Giây" />
+        <span>giây</span>
+      </div>
+    </div>
+
+    <div class="timer-actions">
+      <button id="btnTimerMain" class="btn btn-primary" type="button">Bắt đầu</button>
+      <button id="btnTimerReset" class="btn btn-ghost" type="button">Đặt lại</button>
+    </div>
+  </section>
+
+  <button id="btnWave" class="btn btn-greet" type="button">✂️ Gọi bé Gwen vẫy chào</button>
+  <p class="hint"><b>Chuột trái</b> biểu cảm · <b>Kéo thả</b> di chuyển<br/><b>Chuột phải</b> mở 10 hành động TFT &amp; Đồng hồ</p>
+
+  <script src="timer-core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+============================================================
+          GWEN DESKTOP SUITE - HƯỚNG DẪN SỬ DỤNG
+============================================================
+Giải nén toàn bộ file ZIP ra một thư mục cố định trước khi dùng
+(không chạy trực tiếp bên trong file ZIP).
+
+
+------------------------------------------------------------
+1. GWEN CURSOR (Thư mục: Gwen-Cursor)
+------------------------------------------------------------
+- Chạy file: GwenCursor.exe (không cần cài Python).
+  * Nếu Windows Defender SmartScreen hiện cảnh báo, chọn
+    "More info" (Thêm thông tin) -> "Run anyway" (Vẫn chạy).
+- App chạy ngầm ở khay hệ thống (System Tray, góc dưới bên phải
+  màn hình, gần đồng hồ — có thể nằm trong mũi tên ^).
+- Chuột phải vào icon Gwen ở System Tray để điều chỉnh:
+  * Gwen Cursor Pack        : Bật / tắt bộ con trỏ kéo Gwen.
+  * Cursor FX Overlay       : Bật / tắt hiệu ứng vệt sương & nhát cắt.
+  * Mute âm thanh           : Tắt / bật tiếng cắt kéo khi click.
+  * Khôi phục chuột mặc định: Trả chuột Windows về như ban đầu.
+  * Thoát                   : Tắt hoàn toàn ứng dụng.
+- Tạo shortcut ngoài Desktop (tùy chọn):
+  Chạy file Tao_Shortcut_Desktop.bat để tạo nhanh biểu tượng
+  Gwen Cursor ngoài màn hình chính.
+
+
+------------------------------------------------------------
+2. GWEN CHROME PET (Thư mục: Gwen-Chrome-Pet)
+------------------------------------------------------------
+1. Mở Chrome (hoặc Edge / Cốc Cốc / Brave) và truy cập:
+   chrome://extensions
+2. Bật công tắc "Chế độ dành cho nhà phát triển"
+   (Developer mode) ở góc trên bên phải.
+3. Nhấn nút "Tải tiện ích đã giải nén" (Load unpacked) ở góc
+   trên bên trái.
+4. Chọn thư mục "Gwen-Chrome-Pet" -> nhấn Select Folder.
+5. Tải lại trang web (F5) để Chibi Gwen xuất hiện.
+   (Lưu ý: giữ nguyên thư mục Gwen-Chrome-Pet, không xóa sau khi cài.)
