@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Gwen Chrome Pet",
   "version": "1.0.0",
-  "description": "Chibi Gwen 3D chạy nhẹ trên trình duyệt (30 FPS, Shadow DOM, menu 10 hành động kiểu TFT).",
+  "description": "Chibi Gwen 3D chạy nhẹ trên trình duyệt (30 FPS, 4 skin, menu vòng tròn kiểu TFT & đồng hồ nền).",
   "permissions": ["storage"],
   "icons": {
     "16": "icons/icon16.png",
@@ -31,7 +31,14 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/chibi_gwen.glb", "assets/expressions.png", "assets/snip.wav"],
+      "resources": [
+        "assets/chibi_gwen.glb",
+        "assets/chibi_crystal_rose_gwen.glb",
+        "assets/chibi_soul_fighter_gwen.glb",
+        "assets/prestige_chibi_cafe_cuties_gwen.glb",
+        "assets/expressions.png",
+        "assets/snip.wav"
+      ],
       "matches": ["<all_urls>"]
     }
   ]

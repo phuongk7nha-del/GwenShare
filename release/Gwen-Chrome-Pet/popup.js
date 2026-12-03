@@ -15,9 +15,19 @@ const inputSec = document.getElementById("inputSec");
 const btnTimerMain = document.getElementById("btnTimerMain");
 const btnTimerReset = document.getElementById("btnTimerReset");
 const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+const skinBtns = Array.from(document.querySelectorAll(".skin-btn"));
 
 let timerState = T.normalizeTimer(null);
 let uiTickId = 0;
+
+function renderSkin(skinId) {
+  const active = skinId || "base";
+  skinBtns.forEach((b) => {
+    const isSel = b.dataset.skin === active;
+    b.classList.toggle("active", isSel);
+    b.setAttribute("aria-pressed", String(isSel));
+  });
+}
 
 function renderSettings(enabled, muted) {
   btnEnabled.setAttribute("aria-checked", String(enabled));
@@ -103,8 +113,9 @@ function saveTimer(next) {
   renderTimer();
 }
 
-chrome.storage.local.get({ enabled: true, muted: false, timer: T.DEFAULT_TIMER }, (res) => {
+chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.DEFAULT_TIMER }, (res) => {
   renderSettings(res.enabled, res.muted);
+  renderSkin(res.skin);
   timerState = T.normalizeTimer(res.timer);
   if (timerState.mode === "countdown") syncInputsFromDuration(timerState.durationMs);
   renderTimer();
@@ -112,6 +123,7 @@ chrome.storage.local.get({ enabled: true, muted: false, timer: T.DEFAULT_TIMER }
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.skin) renderSkin(changes.skin.newValue);
   if (changes.timer) {
     timerState = T.normalizeTimer(changes.timer.newValue);
     if (timerState.mode === "countdown" && timerState.status === "idle") {
@@ -119,6 +131,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
     }
     renderTimer();
   }
+});
+
+skinBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = btn.dataset.skin || "base";
+    chrome.storage.local.set({ skin: next });
+    renderSkin(next);
+  });
 });
 
 btnEnabled.addEventListener("click", () => {

@@ -1,9 +1,9 @@
-"""Gwen Desktop Suite — Lightweight System Tray launcher (Cursor Pack + FX & Audio)."""
+"""Gwen Desktop Suite — Lightweight System Tray launcher (4-Skin Cursor Pack + FX & Audio)."""
 
 from pathlib import Path
 import sys
 
-from PyQt6.QtGui import QAction, QIcon, QPixmap
+from PyQt6.QtGui import QAction, QActionGroup, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 import cursor_pack
@@ -18,7 +18,7 @@ def _build_tray_icon() -> QIcon:
         return QIcon(str(APP_ICON))
     cur_path = cursor_pack.CURSOR_DIR / "normal.cur"
     if not cur_path.exists():
-        cursor_pack.generate_cursors()
+        cursor_pack.generate_cursors("base")
     pm = QPixmap()
     pm.loadFromData(cur_path.read_bytes()[22:], "PNG")
     return QIcon(pm)
@@ -30,18 +30,48 @@ def main() -> int:
     app.setApplicationName("Gwen Cursor")
 
     ensure_snip_wav()
-    overlay = CursorFxOverlay()
+    current_skin = cursor_pack.load_selected_skin()
+    cursor_pack.apply_cursors(current_skin)
+    overlay = CursorFxOverlay(skin=current_skin)
 
     tray = QSystemTrayIcon(_build_tray_icon(), app)
-    tray.setToolTip("Gwen Cursor Suite")
+    skin_labels = dict(cursor_pack.SKINS)
+
+    def update_tooltip() -> None:
+        tray.setToolTip(f"Gwen Cursor — {skin_labels.get(current_skin, current_skin)}")
+
+    update_tooltip()
     menu = QMenu()
 
     act_cursor = QAction("Gwen Cursor Pack", menu, checkable=True)
-    act_cursor.setChecked(cursor_pack.is_gwen_cursor_active())
+    act_cursor.setChecked(True)
     act_cursor.toggled.connect(
-        lambda on: cursor_pack.apply_cursors() if on else cursor_pack.restore_cursors()
+        lambda on: cursor_pack.apply_cursors(current_skin) if on else cursor_pack.restore_cursors()
     )
     menu.addAction(act_cursor)
+
+    # Submenu: switch seamlessly between all 4 Gwen skins
+    skin_menu = menu.addMenu("Chọn Skin Cursor")
+    skin_group = QActionGroup(skin_menu)
+    skin_group.setExclusive(True)
+
+    def select_skin(skin_id: str) -> None:
+        nonlocal current_skin
+        current_skin = skin_id
+        cursor_pack.save_selected_skin(skin_id)
+        overlay.set_skin(skin_id)
+        if act_cursor.isChecked():
+            cursor_pack.apply_cursors(skin_id)
+        else:
+            act_cursor.setChecked(True)
+        update_tooltip()
+
+    for skin_id, label in cursor_pack.SKINS:
+        act = QAction(label, skin_menu, checkable=True)
+        act.setChecked(skin_id == current_skin)
+        act.triggered.connect(lambda _checked=False, s=skin_id: select_skin(s))
+        skin_group.addAction(act)
+        skin_menu.addAction(act)
 
     act_fx = QAction("Cursor FX Overlay", menu, checkable=True)
     act_fx.setChecked(True)
@@ -70,7 +100,15 @@ def main() -> int:
     act_quit.triggered.connect(app.quit)
     menu.addAction(act_quit)
 
+    cleaned = False
+
     def cleanup_all() -> None:
+        nonlocal cleaned
+        if cleaned:
+            return
+        cleaned = True
+        if cursor_pack.is_gwen_cursor_active():
+            cursor_pack.restore_cursors()
         overlay.cleanup()
         tray.hide()
 

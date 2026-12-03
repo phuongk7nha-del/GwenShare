@@ -116,6 +116,61 @@
       box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
     }
 
+    /* Skin selector */
+    .skin-card {
+      margin-top: 9px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .skin-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      margin-bottom: 7px;
+    }
+    .skin-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .skin-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(30, 41, 59, 0.65);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+    }
+    .skin-btn:hover {
+      border-color: var(--skin-accent, var(--cyan));
+      color: #f8fafc;
+    }
+    .skin-btn.active {
+      background: var(--skin-bg, rgba(56, 189, 248, 0.2));
+      border-color: var(--skin-accent, var(--cyan));
+      color: #ffffff;
+      box-shadow: 0 0 12px var(--skin-glow, rgba(56, 189, 248, 0.28));
+    }
+    .skin-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--skin-accent, var(--cyan));
+      box-shadow: 0 0 7px var(--skin-accent, var(--cyan));
+    }
+
     /* Frosted glass timer card */
     .timer-card {
       margin-top: 9px;
@@ -291,6 +346,24 @@
     </div>
   </div>
 
+  <section class="skin-card" aria-label="Chọn trang phục Gwen">
+    <div class="skin-title">Trang phục Chibi Gwen</div>
+    <div class="skin-grid">
+      <button class="skin-btn active" type="button" data-skin="base" style="--skin-accent:#38bdf8;--skin-bg:rgba(56,189,248,0.18);--skin-glow:rgba(56,189,248,0.32)">
+        <span class="skin-dot"></span><span>Mặc định</span>
+      </button>
+      <button class="skin-btn" type="button" data-skin="crystal_rose" style="--skin-accent:#f472b6;--skin-bg:rgba(244,114,182,0.18);--skin-glow:rgba(244,114,182,0.32)">
+        <span class="skin-dot"></span><span>Crystal Rose</span>
+      </button>
+      <button class="skin-btn" type="button" data-skin="soul_fighter" style="--skin-accent:#c084fc;--skin-bg:rgba(168,85,247,0.2);--skin-glow:rgba(192,132,252,0.34)">
+        <span class="skin-dot"></span><span>Soul Fighter</span>
+      </button>
+      <button class="skin-btn" type="button" data-skin="cafe_cuties" style="--skin-accent:#fbbf24;--skin-bg:rgba(251,191,36,0.18);--skin-glow:rgba(251,191,36,0.32)">
+        <span class="skin-dot"></span><span>Cafe Cuties</span>
+      </button>
+    </div>
+  </section>
+
   <section class="timer-card" aria-label="Đồng hồ Gwen">
     <div class="mode-tabs" role="tablist">
       <button id="tabCountdown" class="mode-tab active" type="button" role="tab" aria-selected="true">⏳ Đếm ngược</button>
@@ -321,7 +394,7 @@
   </section>
 
   <button id="btnWave" class="btn btn-greet" type="button">✂️ Gọi bé Gwen vẫy chào</button>
-  <p class="hint"><b>Chuột trái</b> biểu cảm · <b>Kéo thả</b> di chuyển<br/><b>Chuột phải</b> mở 10 hành động TFT &amp; Đồng hồ</p>
+  <p class="hint"><b>Chuột trái</b> tương tác · <b>Kéo thả</b> di chuyển<br/><b>Chuột phải</b> mở vòng tròn hành động TFT</p>
 
   <script src="timer-core.js"></script>
   <script src="popup.js"></script>

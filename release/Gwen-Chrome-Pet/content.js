@@ -12,55 +12,105 @@
   const FPS_INTERVAL = 1000 / 30;
   const MAX_TILT_RAD = (25 * Math.PI) / 180;
 
-  // 6 facial expressions sliced from assets/reference/gwen_expressions.jpg
-  // shortcut: chibi_gwen.glb has 0 morph targets and non-grid eye/mouth UVs, upgrade to 3D UV offset if re-exported with uniform atlas
-  const EXPR_INDEX = {
-    normal: 0,
-    happy_closed: 1,
-    surprised: 2,
-    derp: 3,
-    wink_tongue: 4,
-    excited: 5,
+  // 3D facial expression presets mapped to native Eye_* & Mouth_* submeshes in all 4 GLBs
+  const FACE_PRESETS = {
+    normal: { eye: "base", mouth: "base" },
+    happy_closed: { eye: "smile", mouth: "smile" },
+    surprised: { eye: "surprise", mouth: "surprise" },
+    derp: { eye: "scallion", mouth: "surprise" },
+    wink_tongue: { eye: "tongue", mouth: "playful" },
+    excited: { eye: "love", mouth: "smile" },
+    playful: { eye: "playful", mouth: "playful" },
   };
 
-  const CLIP_EXPR = {
-    Idle_Base: "normal",
-    Celebrate: "happy_closed",
-    "PetChibiGwen_Base_tuant.anm": "wink_tongue",
-    "PetChibiGwen_Base_joke.anm": "wink_tongue",
-    Interact: "wink_tongue",
-    Cast_Animation: "wink_tongue",
-    Dance_Loop: "excited",
-    Laugh01: "excited",
-    Laugh02: "excited",
-    Greeting: "excited",
+  const SKINS = {
+    base: {
+      id: "base",
+      glb: "assets/chibi_gwen.glb",
+      accent: "#38bdf8",
+      accent2: "#818cf8",
+      shock: "#facc15",
+      accentSoft: "rgba(56, 189, 248, 0.24)",
+      border: "rgba(125, 211, 252, 0.62)",
+      glow: "rgba(56, 189, 248, 0.36)",
+      bg: "rgba(11, 18, 34, 0.72)",
+      ring: "rgba(56, 189, 248, 0.34)",
+    },
+    crystal_rose: {
+      id: "crystal_rose",
+      glb: "assets/chibi_crystal_rose_gwen.glb",
+      accent: "#f472b6",
+      accent2: "#fbbf24",
+      shock: "#fb7185",
+      accentSoft: "rgba(244, 114, 182, 0.25)",
+      border: "rgba(251, 207, 232, 0.72)",
+      glow: "rgba(244, 114, 182, 0.38)",
+      bg: "rgba(26, 15, 32, 0.72)",
+      ring: "rgba(244, 114, 182, 0.36)",
+    },
+    soul_fighter: {
+      id: "soul_fighter",
+      glb: "assets/chibi_soul_fighter_gwen.glb",
+      accent: "#c084fc",
+      accent2: "#22d3ee",
+      shock: "#a855f7",
+      accentSoft: "rgba(168, 85, 247, 0.28)",
+      border: "rgba(216, 180, 254, 0.68)",
+      glow: "rgba(192, 132, 252, 0.42)",
+      bg: "rgba(20, 12, 36, 0.76)",
+      ring: "rgba(192, 132, 252, 0.38)",
+    },
+    cafe_cuties: {
+      id: "cafe_cuties",
+      glb: "assets/prestige_chibi_cafe_cuties_gwen.glb",
+      accent: "#fbbf24",
+      accent2: "#60a5fa",
+      shock: "#fde047",
+      accentSoft: "rgba(251, 191, 36, 0.25)",
+      border: "rgba(253, 230, 138, 0.72)",
+      glow: "rgba(251, 191, 36, 0.38)",
+      bg: "rgba(30, 21, 14, 0.74)",
+      ring: "rgba(251, 191, 36, 0.36)",
+    },
   };
 
-  // 10 TFT-style actions mapped directly to chibi_gwen.glb clips
-  const TFT_ACTIONS = [
-    { id: "idle", label: "Đứng nghỉ", icon: "🌙", clips: ["Idle_Base"], mode: "idle" },
-    { id: "run", label: "Chạy tung tăng", icon: "💨", clips: ["Run_Haste", "Run", "Run01"], mode: "trot" },
-    { id: "dance", label: "Nhảy múa", icon: "🎵", clips: ["Dance_Loop"], mode: "loop", duration: 5200 },
-    { id: "laugh", label: "Cười khúc khích", icon: "🤭", clips: ["Laugh01", "Laugh02"], mode: "once" },
-    { id: "celebrate", label: "Ăn mừng", icon: "✨", clips: ["Celebrate"], mode: "once" },
-    { id: "greet", label: "Chào hỏi", icon: "👋", clips: ["Greeting"], mode: "once" },
-    { id: "snip", label: "Xoẹt kéo", icon: "✂️", clips: ["Interact", "Cast_Animation"], mode: "once", snip: true },
-    { id: "taunt", label: "Trêu chọc", icon: "😼", clips: ["PetChibiGwen_Base_tuant.anm"], mode: "once" },
-    { id: "joke", label: "Đùa giỡn", icon: "🎭", clips: ["PetChibiGwen_Base_joke.anm"], mode: "once" },
-    { id: "doll", label: "Hóa Búp Bê", icon: "🧵", clips: ["PetChibiGwen_Base_Doll_IdleIn.anm"], mode: "hold", duration: 5000 },
+  // 5 selectable TFT radial menu actions with minimalist SVG paths (24x24 viewBox)
+  const RADIAL_ACTIONS = [
+    {
+      id: "interact",
+      label: "Chào vui nhộn",
+      svg: '<path d="M12 3l1.8 4.4L18.2 9l-4.4 1.8L12 15.2l-1.8-4.4L5.8 9l4.4-1.6L12 3z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>',
+    },
+    {
+      id: "taunt",
+      label: "Cắt kéo xoẹt xoẹt",
+      svg: '<circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.6 8.6L19 19M8.6 15.4L19 5"/>',
+    },
+    {
+      id: "run",
+      label: "Chạy",
+      svg: '<path d="M4 9h10a2.5 2.5 0 1 0-2.5-2.5"/><path d="M3 13h14a2.5 2.5 0 1 1-2.5 2.5"/><path d="M6 17h6"/>',
+    },
+    {
+      id: "death",
+      label: "Đứng yên hóa búp bê",
+      svg: '<circle cx="12" cy="12" r="8"/><circle cx="9.2" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="9.2" cy="14.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="14.5" r="1" fill="currentColor" stroke="none"/><path d="M9.6 9.9l4.8 4.2M14.4 9.9l-4.8 4.2"/>',
+    },
+    {
+      id: "dance",
+      label: "Nhảy",
+      svg: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    },
   ];
 
-  const QUICK_LEFT_CLIPS = [
-    "Interact", "Greeting", "Laugh01", "Laugh02",
-    "Celebrate", "Dance_Loop", "PetChibiGwen_Base_joke.anm", "PetChibiGwen_Base_tuant.anm",
-  ];
-
-  let settings = { enabled: true, muted: false };
+  let settings = { enabled: true, muted: false, skin: "base" };
   let timerState = T.normalizeTimer(null);
   let hostEl = null;
+  let stageEl = null;
   let shadow = null;
   let menuEl = null;
-  let timerBarEl = null;
+  let menuTooltipEl = null;
+  let radialBtnById = {};
   let timerPillEl = null;
   let timerPillIconEl = null;
   let timerPillTextEl = null;
@@ -68,10 +118,12 @@
   let timerPillStopBtn = null;
   let timerPillExpanded = false;
   let lastPillText = "";
-  let lastBarStatus = "";
   const TAB_ID = Math.random().toString(36).slice(2, 10);
   let alarmOwner = null;
-  let exprEl = null;
+  let fxEl = null;
+  let danceEnvEl = null;
+  let danceShockEl = null;
+  let danceMotesEl = null;
   let speechEl = null;
   let mountAbort = null;
   let cancelDragFn = null;
@@ -79,15 +131,33 @@
   let scene = null;
   let camera = null;
   let mixer = null;
+  let petPivot = null;
   let modelRoot = null;
   let actions = {};
   let currentAction = null;
+  let pendingFinishAction = null;
+  let skinRig = {
+    humanMeshes: [],
+    dollMeshes: [],
+    scissorsMeshes: [],
+    armsMeshes: [],
+    flowerMeshes: [],
+    eyeMeshes: {},
+    mouthMeshes: {},
+    hasDualMeshes: false,
+  };
+  let visualMode = "human"; // human | dance_in | dance_loop | doll_enter | doll_run | doll_wake | doll_wake_rose | doll_to_human
+  let deathSwapBurstDone = false;
+  let activeWalkClip = "";
+  let skinLoadSeq = 0;
+  let skinDirty = false;
   let rafId = 0;
   let mounting = false;
 
   let posX = Math.max(16, window.innerWidth - PET_SIZE - 28);
   let posY = Math.max(16, window.innerHeight - PET_SIZE + 6);
-  let state = "idle"; // idle | walk | emote | drag | alarm
+  let state = "idle"; // idle | walk | emote | doll | drag | alarm
+  let queuedStep = null;
   let walkTargetX = null;
   let walkSpeed = 95;
   let targetYaw = 0;
@@ -109,6 +179,31 @@
   let lastTimerCheckAt = 0;
   let nextAlarmSnipAt = 0;
   let soonSecondSnipAt = 0;
+
+  function getSkin(id) {
+    return SKINS[id] || SKINS.base;
+  }
+
+  function applySkinTheme(skinId) {
+    if (!stageEl) return;
+    const s = getSkin(skinId);
+    stageEl.dataset.skin = s.id;
+    stageEl.style.setProperty("--gwen-accent", s.accent);
+    stageEl.style.setProperty("--gwen-accent2", s.accent2);
+    stageEl.style.setProperty("--gwen-shock", s.shock);
+    stageEl.style.setProperty("--gwen-accent-soft", s.accentSoft);
+    stageEl.style.setProperty("--gwen-border", s.border);
+    stageEl.style.setProperty("--gwen-glow", s.glow);
+    stageEl.style.setProperty("--gwen-bg", s.bg);
+    stageEl.style.setProperty("--gwen-ring", s.ring);
+  }
+
+  function triggerSkinFx() {
+    if (!fxEl) return;
+    fxEl.classList.remove("burst");
+    void fxEl.offsetWidth;
+    fxEl.classList.add("burst");
+  }
 
   function ensureAudioCtx() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -194,18 +289,10 @@
     return picked;
   }
 
-  function setExpression(name, holdMs = 2200, forceShow = false) {
-    const idx = EXPR_INDEX[name];
-    if (idx === undefined) return;
-    const changed = currentExpr !== name;
-    currentExpr = name;
-    if (!exprEl) return;
-    exprEl.dataset.expr = name;
-    exprEl.style.backgroundPosition = `${idx * 20}% 0%`;
-    if (changed || forceShow || !exprEl.classList.contains("show")) {
-      exprEl.classList.add("show");
-    }
-    exprHideAt = holdMs > 0 ? performance.now() + holdMs : Infinity;
+  function setExpression(name, holdMs = 2200) {
+    currentExpr = FACE_PRESETS[name] ? name : "normal";
+    exprHideAt = holdMs > 0 && currentExpr !== "normal" ? performance.now() + holdMs : Infinity;
+    updateModelParts();
   }
 
   function showSpeech(text, holdMs = 2200) {
@@ -215,37 +302,146 @@
     speechHideAt = performance.now() + holdMs;
   }
 
-  function playClip(name, loop = THREE.LoopRepeat, fade = 0.2) {
-    const clipName = actions[name] ? name : (actions["Idle_Base"] ? "Idle_Base" : Object.keys(actions)[0]);
-    const next = actions[clipName];
+  function findClip(nameOrRegex, fallback = "Idle_Base") {
+    const keys = Object.keys(actions);
+    if (!keys.length) return null;
+    if (typeof nameOrRegex === "string") {
+      if (actions[nameOrRegex]) return nameOrRegex;
+      const low = nameOrRegex.toLowerCase();
+      const ci = keys.find((k) => k.toLowerCase() === low);
+      if (ci) return ci;
+    } else if (nameOrRegex instanceof RegExp) {
+      const matched = keys.find((k) => nameOrRegex.test(k));
+      if (matched) return matched;
+    }
+    return actions[fallback] ? fallback : keys[0];
+  }
+
+  function playClip(name, loop = THREE.LoopRepeat, fade = 0.2, hardStopPrev = false, timeScale = 1) {
+    const clipName = findClip(name);
+    const next = clipName ? actions[clipName] : null;
     if (!next) return null;
-    if (next === currentAction && loop === THREE.LoopRepeat) {
-      next.timeScale = 1;
+    if (next === currentAction && loop === THREE.LoopRepeat && next.isRunning()) {
+      next.setEffectiveTimeScale(timeScale);
       return next;
     }
+
+    const prev = currentAction;
+    if (prev && prev !== next) {
+      prev.clampWhenFinished = false;
+      if (hardStopPrev || fade <= 0 || !prev.isRunning()) {
+        prev.stop();
+      } else {
+        prev.fadeOut(fade);
+      }
+    }
+
     next.reset();
-    next.timeScale = 1;
+    next.enabled = true;
+    next.setEffectiveTimeScale(timeScale);
+    next.setEffectiveWeight(1);
     next.setLoop(loop, loop === THREE.LoopOnce ? 1 : Infinity);
     next.clampWhenFinished = loop === THREE.LoopOnce;
-    next.fadeIn(fade).play();
-    if (currentAction && currentAction !== next) currentAction.fadeOut(fade);
+    if (fade > 0 && prev && prev !== next && !hardStopPrev) {
+      next.fadeIn(fade);
+    }
+    next.play();
     currentAction = next;
     return next;
   }
 
-  function goIdle(delayMin = 9000, delaySpread = 9000, showNormal = false) {
-    state = "idle";
+  function pickRandomRunClip() {
+    const primary = findClip(/^run(_base)?$/i, "");
+    const dollRun = findClip(/^run0?1$/i, "");
+    const pool = [primary, dollRun].filter((c, i, arr) => c && actions[c] && arr.indexOf(c) === i);
+    if (!pool.length) return "Idle_Base";
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function syncDollButtonState() {
+    const btn = radialBtnById.death;
+    if (btn) btn.classList.toggle("active", state === "doll");
+  }
+
+  function playTimedClip(clipName, opts = {}) {
+    const {
+      loop = THREE.LoopOnce,
+      fade = 0.18,
+      duration = 0,
+      expr = "normal",
+      next = null,
+      vMode = "human",
+      useFinished = false,
+      hardStopPrev = false,
+      timeScale = 1,
+    } = opts;
+    state = "emote";
     walkTargetX = null;
+    activeWalkClip = "";
+    targetYaw = 0;
+    queuedStep = next;
+    visualMode = vMode;
+    pendingFinishAction = null;
+    syncDollButtonState();
+    const act = playClip(clipName, loop, fade, hardStopPrev, timeScale);
+    if (useFinished && loop === THREE.LoopOnce && act) {
+      pendingFinishAction = act;
+    }
+    const clipMs = act ? Math.min(5500, Math.max(500, (act.getClip().duration / Math.max(0.1, timeScale)) * 1000)) : 1800;
+    const hold = duration || clipMs;
+    stateEndAt = performance.now() + hold;
+    setExpression(expr || "normal", hold);
+    return act;
+  }
+
+  function enterDollRest(fade = 0.16) {
+    if (!mixer) return;
+    state = "doll";
+    queuedStep = null;
+    pendingFinishAction = null;
+    walkTargetX = null;
+    activeWalkClip = "";
     targetYaw = 0;
     dragTiltTarget = 0;
-    playClip("Idle_Base", THREE.LoopRepeat, 0.24);
-    if (showNormal || currentExpr !== "normal") {
-      setExpression("normal", 1600, showNormal);
+    visualMode = "doll_enter";
+    deathSwapBurstDone = false;
+    syncDollButtonState();
+    playClip(findClip(/^death$/i), THREE.LoopOnce, fade);
+    setExpression("normal", 0);
+  }
+
+  function enterSpawnDoll() {
+    if (!mixer) return;
+    const idleIn = findClip(/^idle_in$/i, "");
+    if (idleIn && actions[idleIn]) {
+      playTimedClip(idleIn, {
+        fade: 0.1,
+        expr: "excited",
+        vMode: "human",
+        useFinished: true,
+        next: () => enterDollRest(0.16),
+      });
+    } else {
+      enterDollRest(0.1);
     }
+  }
+
+  function goIdle(delayMin = 6500, delaySpread = 4500) {
+    state = "idle";
+    queuedStep = null;
+    pendingFinishAction = null;
+    visualMode = "human";
+    walkTargetX = null;
+    activeWalkClip = "";
+    targetYaw = 0;
+    dragTiltTarget = 0;
+    syncDollButtonState();
+    playClip("Idle_Base", THREE.LoopRepeat, 0.22);
+    setExpression("normal", 0);
     nextAutoAt = performance.now() + delayMin + Math.random() * delaySpread;
   }
 
-  function startWalk(destX, fast = false) {
+  function startWalk(destX, fast = false, forcedClip = "") {
     const minX = 16;
     const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE - 16);
     const tx = Math.max(minX, Math.min(maxX, destX));
@@ -253,53 +449,183 @@
       goIdle();
       return;
     }
+    const wasDoll = state === "doll";
+    const runClip = forcedClip || pickRandomRunClip();
+    const isDollRun = /^run0?1$/i.test(runClip);
+    queuedStep = null;
+    pendingFinishAction = null;
+    activeWalkClip = runClip;
+    visualMode = isDollRun ? "doll_run" : "human";
     walkTargetX = tx;
-    walkSpeed = fast ? 155 : 88;
+    walkSpeed = fast ? 145 : 92;
     state = "walk";
+    syncDollButtonState();
     targetYaw = tx > posX ? 1.15 : -1.15;
-    const runClip = fast && actions["Run_Haste"] ? "Run_Haste" : (actions["Run"] ? "Run" : "Run01");
-    playClip(runClip, THREE.LoopRepeat, 0.18);
+    playClip(runClip, THREE.LoopRepeat, 0.16, wasDoll);
+    setExpression(isDollRun ? "normal" : "playful", 0);
   }
 
-  function runTftAction(item) {
+  function startDiveRelocate() {
+    if (!mixer || !actions["Dive_In"] || !actions["Dive_Out"]) {
+      goIdle();
+      return;
+    }
+    playTimedClip("Dive_In", {
+      fade: 0.16,
+      expr: "surprised",
+      vMode: "human",
+      useFinished: true,
+      next: () => {
+        const minX = 16;
+        const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE - 16);
+        let nx = minX + Math.random() * (maxX - minX);
+        if (maxX - minX > 260 && Math.abs(nx - posX) < 120) {
+          nx = posX < (minX + maxX) * 0.5 ? maxX - Math.random() * 140 : minX + Math.random() * 140;
+        }
+        const baseBottomY = Math.max(16, window.innerHeight - PET_SIZE + 6);
+        const minY = Math.max(16, baseBottomY - Math.min(110, window.innerHeight * 0.16));
+        const ny = minY + Math.random() * Math.max(0, baseBottomY - minY);
+        const c = clampToViewport(nx, ny);
+        posX = c.x;
+        posY = c.y;
+        applyHostPos();
+        triggerSkinFx();
+        // After Dive_Out finishes, return to normal active idle (never auto-lock into Doll)
+        playTimedClip("Dive_Out", {
+          fade: 0.12,
+          expr: "excited",
+          vMode: "human",
+          useFinished: true,
+          next: () => goIdle(6500, 5500),
+        });
+      },
+    });
+  }
+
+  // Skin-authentic TFT awakening sequence from resting Doll -> Human form
+  function wakeFromDollThen(afterFn) {
     if (!mixer) return;
-    if (item.snip) playSnip();
-    if (item.mode === "idle") {
-      goIdle(12000, 8000, true);
+    const isCrystalRose = settings.skin === "crystal_rose";
+    const roseClip = isCrystalRose ? findClip(/laughroseloop/i, "") : "";
+    const laugh1 = roseClip || findClip(/^laugh0?1$/i, "");
+    const laugh2 = findClip(/^laugh0?2$/i, "");
+
+    const popToHuman = () => {
+      triggerSkinFx();
+      playSnip();
+      if (laugh2 && actions[laugh2]) {
+        playTimedClip(laugh2, {
+          fade: 0.08,
+          expr: "excited",
+          vMode: "doll_to_human",
+          useFinished: true,
+          hardStopPrev: true,
+          next: afterFn,
+        });
+      } else {
+        visualMode = "human";
+        afterFn();
+      }
+    };
+
+    if (laugh1 && actions[laugh1]) {
+      triggerSkinFx();
+      playTimedClip(laugh1, {
+        fade: 0.1,
+        expr: "happy_closed",
+        vMode: roseClip ? "doll_wake_rose" : "doll_wake",
+        useFinished: true,
+        hardStopPrev: true,
+        timeScale: roseClip ? 1.0 : 1.35,
+        next: popToHuman,
+      });
+    } else {
+      popToHuman();
+    }
+  }
+
+  function executeRadialAction(actionId, fromDoll = false) {
+    if (!mixer) return;
+    if (actionId === "interact") {
+      playTimedClip(findClip(/^interact$/i), { expr: "playful", vMode: "human", useFinished: true });
       return;
     }
-    if (item.mode === "trot") {
-      const span = Math.min(320, Math.max(140, window.innerWidth * 0.24));
+    if (actionId === "taunt") {
+      playSnip();
+      playTimedClip(findClip(/tuant/i, "Interact"), { expr: "wink_tongue", vMode: "human", useFinished: true });
+      return;
+    }
+    if (actionId === "run") {
+      const span = Math.min(320, Math.max(140, window.innerWidth * 0.26));
       const goRight = posX < window.innerWidth * 0.5;
-      startWalk(posX + (goRight ? span : -span), true);
-      setExpression("excited", 1800, true);
+      const chosen = pickRandomRunClip();
+      if (fromDoll && !/^run0?1$/i.test(chosen)) {
+        wakeFromDollThen(() => startWalk(posX + (goRight ? span : -span), true, chosen));
+      } else {
+        if (fromDoll) triggerSkinFx();
+        startWalk(posX + (goRight ? span : -span), true, chosen);
+      }
       return;
     }
-    const clipName = pickExistingClip(item.clips);
-    state = "emote";
-    walkTargetX = null;
-    targetYaw = 0;
-    const isLoop = item.mode === "loop";
-    const act = playClip(clipName, isLoop ? THREE.LoopRepeat : THREE.LoopOnce, 0.18);
-    const clipDur = act ? Math.min(4500, Math.max(1100, act.getClip().duration * 1000)) : 2200;
-    const hold = item.duration || clipDur;
-    stateEndAt = performance.now() + hold;
-    const expr = CLIP_EXPR[clipName];
-    if (expr) setExpression(expr, hold, true);
+    if (actionId === "death") {
+      enterDollRest(0.16);
+      return;
+    }
+    if (actionId === "dance") {
+      // Video-matched TFT dance sequence:
+      // Dance_In (playful -> Eye_Scallion + shock burst -> happy laugh) -> Dance_Loop (releases Eye_Scallion into native Dance_Loop expressions + dance floor FX)
+      const danceIn = findClip(/^dance_in$/i, "");
+      const danceLoop = findClip(/^dance_loop$/i);
+      if (danceIn && actions[danceIn]) {
+        playTimedClip(danceIn, {
+          fade: 0.12,
+          expr: "playful",
+          vMode: "dance_in",
+          useFinished: true,
+          next: () => {
+            playTimedClip(danceLoop, {
+              loop: THREE.LoopRepeat,
+              fade: 0.08,
+              duration: 7540,
+              expr: "normal",
+              vMode: "dance_loop",
+            });
+          },
+        });
+      } else {
+        playTimedClip(danceLoop, {
+          loop: THREE.LoopRepeat,
+          fade: 0.14,
+          duration: 7540,
+          expr: "normal",
+          vMode: "dance_loop",
+        });
+      }
+    }
+  }
+
+  function runRadialAction(actionId) {
+    if (!mixer) return;
+    if (state === "doll") {
+      if (actionId === "death") return;
+      if (actionId === "run") {
+        executeRadialAction("run", true);
+        return;
+      }
+      wakeFromDollThen(() => executeRadialAction(actionId, false));
+      return;
+    }
+    executeRadialAction(actionId, false);
   }
 
   function triggerQuickEmote() {
     if (!mixer) return;
-    const clipName = pickExistingClip(QUICK_LEFT_CLIPS);
-    state = "emote";
-    walkTargetX = null;
-    targetYaw = 0;
-    const isLoop = clipName === "Dance_Loop";
-    const act = playClip(clipName, isLoop ? THREE.LoopRepeat : THREE.LoopOnce, 0.16);
-    const dur = act ? Math.min(3800, Math.max(1200, act.getClip().duration * 1000)) : 2000;
-    const hold = isLoop ? 3200 : dur;
-    stateEndAt = performance.now() + hold;
-    setExpression("happy_closed", hold, true);
+    if (state === "doll") {
+      wakeFromDollThen(() => goIdle(7500, 4500));
+      return;
+    }
+    const hurtClip = findClip(/damage_?hurt/i, "Interact");
+    playTimedClip(hurtClip, { fade: 0.12, expr: "surprised", vMode: "human", useFinished: true });
     playSnip();
   }
 
@@ -310,30 +636,28 @@
   }
 
   function playEmoteClip(candidates, holdMs, exprName) {
-    if (!mixer || state === "drag" || state === "alarm") return;
+    if (!mixer || state === "drag" || state === "alarm" || state === "doll") return;
     const clipName = pickExistingClip(candidates);
-    state = "emote";
-    walkTargetX = null;
-    targetYaw = 0;
-    const act = playClip(clipName, THREE.LoopOnce, 0.14);
-    const clipDur = act ? Math.min(3600, Math.max(1100, act.getClip().duration * 1000)) : 2000;
-    const hold = holdMs || clipDur;
-    stateEndAt = performance.now() + hold;
-    if (exprName) setExpression(exprName, hold, true);
+    playTimedClip(clipName, { fade: 0.14, duration: holdMs || 0, expr: exprName });
   }
 
   function startAlarmVisuals(nowPerf) {
     state = "alarm";
+    queuedStep = null;
+    pendingFinishAction = null;
+    visualMode = "human";
     walkTargetX = null;
+    activeWalkClip = "";
     targetYaw = 0;
     soonSecondSnipAt = 0;
+    syncDollButtonState();
     if (mixer) {
       const alarmClip = actions["Cast_Cycle"]
         ? "Cast_Cycle"
         : (actions["Cast_Animation"] ? "Cast_Animation" : "Interact");
-      playClip(alarmClip, THREE.LoopRepeat, 0.12);
+      playClip(alarmClip, THREE.LoopRepeat, 0.12, true);
     }
-    setExpression("excited", 0, true);
+    setExpression("excited", 0);
     showSpeech("Xoẹt! Xoẹt! Hết giờ rồi bạn ơi!", T.ALARM_MAX_MS);
     if (!alarmOwner) {
       alarmOwner = TAB_ID;
@@ -383,166 +707,50 @@
     } else if (event === "alarm_timeout") {
       stopAlarmVisuals();
     } else if (event === "stopwatch_30m") {
-      playEmoteClip(["Greeting"], 2600, "excited");
+      playEmoteClip(["Greeting", "Interact", "Celebrate"], 2600, "excited");
       showSpeech(`Đã qua ${minutes} phút rồi, cố lên nhé!`, 3600);
     }
   }
 
   function syncTimerUi(nowEpoch = Date.now()) {
-    if (timerPillEl) {
-      const visible = timerState.status !== "idle";
-      timerPillEl.classList.toggle("show", visible);
-      timerPillEl.classList.toggle("alarm", timerState.status === "alarm");
-      timerPillEl.classList.toggle("paused", timerState.status === "paused");
-      timerPillEl.classList.toggle("expanded", timerPillExpanded || timerState.status === "alarm");
+    if (!timerPillEl) return;
+    const visible = timerState.status !== "idle";
+    timerPillEl.classList.toggle("show", visible);
+    timerPillEl.classList.toggle("alarm", timerState.status === "alarm");
+    timerPillEl.classList.toggle("paused", timerState.status === "paused");
+    timerPillEl.classList.toggle("expanded", timerPillExpanded || timerState.status === "alarm");
 
-      if (visible) {
-        const isCd = timerState.mode === "countdown";
-        const formatted = T.formatTime(T.getDisplayMs(timerState, nowEpoch), isCd);
-        if (formatted !== lastPillText) {
-          timerPillTextEl.textContent = formatted;
-          lastPillText = formatted;
-        }
-        timerPillIconEl.textContent = timerState.status === "alarm" ? "✂️" : (isCd ? "⏳" : "⏱️");
-        if (timerPillPauseBtn) {
-          const isAlarm = timerState.status === "alarm";
-          timerPillPauseBtn.style.display = isAlarm ? "none" : "inline-flex";
-          timerPillPauseBtn.textContent = timerState.status === "paused" ? "▶" : "⏸";
-          timerPillPauseBtn.title = timerState.status === "paused" ? "Tiếp tục" : "Tạm dừng";
-        }
-      } else {
-        lastPillText = "";
-        timerPillExpanded = false;
+    if (visible) {
+      const isCd = timerState.mode === "countdown";
+      const formatted = T.formatTime(T.getDisplayMs(timerState, nowEpoch), isCd);
+      if (formatted !== lastPillText) {
+        timerPillTextEl.textContent = formatted;
+        lastPillText = formatted;
       }
-    }
-    if (timerBarEl && lastBarStatus !== timerState.status) {
-      renderTftTimerBar();
-    }
-  }
-
-  function renderTftTimerBar() {
-    if (!timerBarEl) return;
-    lastBarStatus = timerState.status;
-    timerBarEl.replaceChildren();
-    if (timerState.status === "idle") {
-      for (const min of [5, 15, 25, 45]) {
-        const b = document.createElement("button");
-        b.className = "tft-chip";
-        b.type = "button";
-        b.textContent = `${min}p`;
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          closeMenu();
-          persistTimer(T.startCountdown(min * 60 * 1000, Date.now()));
-        });
-        timerBarEl.appendChild(b);
+      timerPillIconEl.textContent = timerState.status === "alarm" ? "✂️" : (isCd ? "⏳" : "⏱️");
+      if (timerPillPauseBtn) {
+        const isAlarm = timerState.status === "alarm";
+        timerPillPauseBtn.style.display = isAlarm ? "none" : "inline-flex";
+        timerPillPauseBtn.textContent = timerState.status === "paused" ? "▶" : "⏸";
+        timerPillPauseBtn.title = timerState.status === "paused" ? "Tiếp tục" : "Tạm dừng";
       }
-
-      const customRow = document.createElement("div");
-      customRow.className = "tft-custom-row";
-      const makeNumInput = (max, placeholder, label) => {
-        const inp = document.createElement("input");
-        inp.className = "tft-num";
-        inp.type = "number";
-        inp.min = "0";
-        inp.max = String(max);
-        inp.placeholder = placeholder;
-        inp.setAttribute("aria-label", label);
-        for (const ev of ["pointerdown", "mousedown", "click", "keyup", "keypress"]) {
-          inp.addEventListener(ev, (e) => e.stopPropagation());
-        }
-        inp.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") return;
-          e.stopPropagation();
-          if (e.key === "Enter") {
-            e.preventDefault();
-            startCustom();
-          }
-        });
-        return inp;
-      };
-      const minInp = makeNumInput(999, "Phút", "Phút");
-      const sep = document.createElement("span");
-      sep.className = "tft-sep";
-      sep.textContent = ":";
-      const secInp = makeNumInput(59, "Giây", "Giây");
-      const startBtn = document.createElement("button");
-      startBtn.className = "tft-chip tft-chip-go";
-      startBtn.type = "button";
-      startBtn.textContent = "▶ Hẹn giờ";
-      const startCustom = () => {
-        const m = Math.max(0, Math.min(999, parseInt(minInp.value, 10) || 0));
-        const s = Math.max(0, Math.min(59, parseInt(secInp.value, 10) || 0));
-        const ms = (m * 60 + s) * 1000;
-        if (ms < 1000) {
-          secInp.focus();
-          return;
-        }
-        closeMenu();
-        persistTimer(T.startCountdown(ms, Date.now()));
-      };
-      startBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        startCustom();
-      });
-      customRow.append(minInp, sep, secInp, startBtn);
-      timerBarEl.appendChild(customRow);
-
-      const swBtn = document.createElement("button");
-      swBtn.className = "tft-chip tft-chip-full";
-      swBtn.type = "button";
-      swBtn.textContent = "⏱️ Bấm giờ";
-      swBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeMenu();
-        persistTimer(T.startStopwatch(Date.now()));
-      });
-      timerBarEl.appendChild(swBtn);
     } else {
-      if (timerState.status !== "alarm") {
-        const toggleBtn = document.createElement("button");
-        toggleBtn.className = "tft-chip tft-chip-wide";
-        toggleBtn.type = "button";
-        toggleBtn.textContent = timerState.status === "paused" ? "▶ Tiếp tục" : "⏸ Tạm dừng";
-        toggleBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          closeMenu();
-          const now = Date.now();
-          persistTimer(timerState.status === "paused" ? T.resumeTimer(timerState, now) : T.pauseTimer(timerState, now));
-        });
-        timerBarEl.appendChild(toggleBtn);
-      }
-      const stopBtn = document.createElement("button");
-      stopBtn.className = "tft-chip tft-chip-wide tft-chip-stop";
-      stopBtn.type = "button";
-      stopBtn.textContent = timerState.status === "alarm" ? "✂️ Dừng báo thức" : "⏹ Dừng";
-      stopBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeMenu();
-        persistTimer(T.stopTimer(timerState));
-        stopAlarmVisuals();
-      });
-      timerBarEl.appendChild(stopBtn);
+      lastPillText = "";
+      timerPillExpanded = false;
     }
   }
 
-  function runAutoBehavior(now) {
+  function runAutoBehavior() {
     const roll = Math.random();
-    if (roll < 0.52 && window.innerWidth > 520) {
+    if (roll < 0.45 && window.innerWidth > 480) {
       const step = (Math.random() < 0.5 ? -1 : 1) * (120 + Math.random() * 220);
       let tx = posX + step;
       if (tx < 20 || tx > window.innerWidth - PET_SIZE - 20) tx = posX - step;
       startWalk(tx, false);
-    } else if (roll < 0.76 && actions["PetChibiGwen_Base_Doll_IdleIn.anm"]) {
-      state = "emote";
-      targetYaw = 0;
-      playClip("PetChibiGwen_Base_Doll_IdleIn.anm", THREE.LoopOnce, 0.24);
-      stateEndAt = now + 4500;
-    } else if (actions["Idle_In"]) {
-      state = "emote";
-      targetYaw = 0;
-      const act = playClip("Idle_In", THREE.LoopOnce, 0.2);
-      stateEndAt = now + (act ? act.getClip().duration * 1000 : 1800);
+    } else if (roll < 0.8 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
+      startDiveRelocate();
+    } else if (actions["Interact"]) {
+      playTimedClip("Interact", { fade: 0.18, expr: "playful", vMode: "human", useFinished: true });
     } else {
       goIdle();
     }
@@ -550,18 +758,29 @@
 
   function openMenu() {
     if (!menuEl) return;
-    // Smartly anchor menu so it never overflows browser edges
-    const placeLeft = posX + PET_SIZE + 286 > window.innerWidth;
-    const placeAbove = posY + 370 > window.innerHeight;
-    menuEl.style.left = placeLeft ? "-282px" : `${PET_SIZE - 14}px`;
-    menuEl.style.right = "auto";
-    menuEl.style.top = placeAbove ? "auto" : "12px";
-    menuEl.style.bottom = placeAbove ? "24px" : "auto";
+    const half = PET_SIZE / 2;
+    const padX = 114;
+    const padTop = 136;
+    const padBottom = 114;
+    let dx = 0;
+    let dy = 0;
+    const cx = posX + half;
+    const cy = posY + half;
+    if (cx - padX < 8) dx = 8 - (cx - padX);
+    else if (cx + padX > window.innerWidth - 8) dx = (window.innerWidth - 8) - (cx + padX);
+    if (cy - padTop < 8) dy = 8 - (cy - padTop);
+    else if (cy + padBottom > window.innerHeight - 8) dy = (window.innerHeight - 8) - (cy + padBottom);
+    menuEl.style.setProperty("--radial-dx", `${Math.round(dx)}px`);
+    menuEl.style.setProperty("--radial-dy", `${Math.round(dy)}px`);
+    syncDollButtonState();
+    if (menuTooltipEl) menuTooltipEl.classList.remove("show");
     menuEl.classList.add("open");
   }
 
   function closeMenu() {
-    if (menuEl) menuEl.classList.remove("open");
+    if (!menuEl) return;
+    menuEl.classList.remove("open");
+    if (menuTooltipEl) menuTooltipEl.classList.remove("show");
   }
 
   function onDocPointerDown(e) {
@@ -591,7 +810,7 @@
     }
     const dy = Math.abs(y - lastScrollY);
     const dt = now - lastScrollAt;
-    if (dt >= 12 && dt < 220 && dy >= 80 && dy < 1800 && state !== "drag" && now - lastScrollReactAt > 2400) {
+    if (dt >= 12 && dt < 220 && dy >= 80 && dy < 1800 && state !== "drag" && state !== "doll" && now - lastScrollReactAt > 2400) {
       if (dy / dt > 2.0) {
         lastScrollReactAt = now;
         setExpression("surprised", 1600, true);
@@ -603,23 +822,24 @@
 
   function startDragVisuals() {
     state = "drag";
+    queuedStep = null;
+    pendingFinishAction = null;
+    visualMode = "human";
     walkTargetX = null;
+    activeWalkClip = "";
     targetYaw = 0;
     if (mixer) {
-      const dragClip = actions["Damage_Hurt"]
-        ? "Damage_Hurt"
-        : (actions["Dive_In"] ? "Dive_In" : "Run_Haste");
-      const act = playClip(dragClip, THREE.LoopRepeat, 0.12);
-      if (act) act.timeScale = dragClip === "Run_Haste" ? 1.65 : 1.15;
+      const dragClip = findClip(/damage_?hurt/i, "Dive_In");
+      const act = playClip(dragClip, THREE.LoopRepeat, 0.12, false, 1.15);
+      if (act) act.setEffectiveTimeScale(1.15);
     }
-    setExpression("surprised", 0, true);
+    setExpression("surprised", 0);
   }
 
   function buildShadowDom() {
     if (mountAbort) mountAbort.abort();
     mountAbort = new AbortController();
     const { signal } = mountAbort;
-    const exprSpriteUrl = chrome.runtime.getURL("assets/expressions.png");
 
     hostEl = document.createElement("div");
     hostEl.id = "gwen-chrome-pet-host";
@@ -652,10 +872,15 @@
         font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       }
       canvas {
+        position: relative;
+        z-index: 1;
         display: block;
         width: ${PET_SIZE}px;
         height: ${PET_SIZE}px;
         pointer-events: none;
+      }
+      .stage.hibernated * {
+        animation-play-state: paused !important;
       }
       .hit-zone {
         position: absolute;
@@ -666,32 +891,196 @@
         border-radius: 64px;
         pointer-events: auto;
         cursor: grab;
+        z-index: 3;
       }
       .hit-zone.dragging { cursor: grabbing; }
 
-      .expr-badge {
+      /* Compact per-skin TFT dance environment (stays inside 220x220 stage, GPU compositor only) */
+      .dance-env {
         position: absolute;
-        top: 14px;
-        right: 10px;
-        width: 48px;
-        height: 48px;
+        left: 50%;
+        bottom: 18px;
+        width: 196px;
+        height: 92px;
+        transform: translateX(-50%) scale(0.55);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 0;
+      }
+      .dance-env.show {
+        opacity: 1;
+        transform: translateX(-50%) scale(1);
+      }
+      .dance-floor-glow {
+        position: absolute;
+        inset: 10px 8px;
         border-radius: 50%;
-        background-color: #0f172a;
-        background-image: url("${exprSpriteUrl}");
-        background-size: 600% 100%;
-        background-position: 0% 0%;
-        background-repeat: no-repeat;
-        border: 2px solid #7dd3fc;
-        box-shadow: 0 6px 16px rgba(2, 6, 23, 0.6), 0 0 12px rgba(56, 189, 248, 0.45);
+        background: radial-gradient(ellipse at center, var(--gwen-accent-soft) 0%, transparent 72%);
+        filter: blur(4px);
+      }
+      .stage[data-skin="crystal_rose"] .dance-floor-glow {
+        background: radial-gradient(ellipse at center, rgba(251, 182, 206, 0.42) 0%, rgba(251, 191, 36, 0.22) 48%, transparent 74%);
+      }
+      .stage[data-skin="soul_fighter"] .dance-floor-glow {
+        background: radial-gradient(ellipse at center, rgba(30, 27, 75, 0.56) 0%, rgba(168, 85, 247, 0.34) 50%, transparent 76%);
+      }
+      .stage[data-skin="cafe_cuties"] .dance-floor-glow {
+        background: radial-gradient(ellipse at center, rgba(254, 240, 138, 0.35) 0%, rgba(96, 165, 250, 0.26) 45%, rgba(244, 114, 182, 0.18) 65%, transparent 78%);
+      }
+      .dance-swirl {
+        position: absolute;
+        inset: 0;
+        transform: rotateX(62deg);
+        transform-style: preserve-3d;
+      }
+      .dance-ring {
+        position: absolute;
+        inset: 4px;
+        border-radius: 50%;
+        border: 2.5px solid transparent;
+        border-top-color: var(--gwen-accent);
+        border-bottom-color: var(--gwen-accent2);
+        filter: drop-shadow(0 0 8px var(--gwen-glow));
+        animation: gwenDanceSpin 1.9s linear infinite;
+      }
+      .dance-ring.inner {
+        inset: 22px;
+        border-width: 2px;
+        border-left-color: var(--gwen-accent2);
+        border-right-color: var(--gwen-accent);
+        opacity: 0.85;
+        animation: gwenDanceSpinRev 1.45s linear infinite;
+      }
+      .stage[data-skin="soul_fighter"] .dance-ring {
+        border-width: 3.5px;
+        border-top-color: #1e1b4b;
+        border-right-color: #22d3ee;
+        border-bottom-color: #a855f7;
+      }
+      .stage[data-skin="cafe_cuties"] .dance-ring.inner {
+        border-top-color: #fde047;
+        border-bottom-color: #f472b6;
+      }
+      @keyframes gwenDanceSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes gwenDanceSpinRev {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+
+      /* Comic 3-spike shock crown above head during Dance_In Eye_Scallion beat */
+      .dance-shock {
+        position: absolute;
+        left: 52%;
+        top: 6px;
+        width: 58px;
+        height: 44px;
+        transform: translateX(-50%) scale(0.35) translateY(12px);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 2;
+        transition: opacity 0.12s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .dance-shock.show {
+        opacity: 1;
+        transform: translateX(-50%) scale(1) translateY(0);
+        animation: gwenShockPop 0.34s ease-in-out infinite alternate;
+      }
+      .dance-shock svg {
+        width: 100%;
+        height: 100%;
+        fill: var(--gwen-shock, #facc15);
+        stroke: var(--gwen-accent, #38bdf8);
+        stroke-width: 1.4;
+        filter: drop-shadow(0 0 8px var(--gwen-glow));
+      }
+      @keyframes gwenShockPop {
+        from { transform: translateX(-50%) scale(0.95) rotate(-4deg); }
+        to { transform: translateX(-50%) scale(1.07) rotate(4deg); }
+      }
+
+      /* Floating dance particles (mist sparks / rose petals / comic slashes / cafe stars) */
+      .dance-motes {
+        position: absolute;
+        inset: 0;
         pointer-events: none;
         opacity: 0;
-        transform: scale(0.55) translateY(8px);
-        transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+        transition: opacity 0.22s ease;
         z-index: 2;
       }
-      .expr-badge.show {
-        opacity: 1;
-        transform: scale(1) translateY(0);
+      .dance-motes.show { opacity: 1; }
+      .dance-mote {
+        position: absolute;
+        left: var(--mx);
+        bottom: var(--my);
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--gwen-accent);
+        box-shadow: 0 0 8px var(--gwen-glow);
+        animation: gwenMoteFloat 1.65s ease-in-out infinite;
+        animation-delay: var(--md);
+      }
+      .stage[data-skin="crystal_rose"] .dance-mote {
+        width: 10px;
+        height: 6px;
+        border-radius: 70% 30% 70% 30%;
+        background: linear-gradient(135deg, #fb7185, #fbcfe8);
+      }
+      .stage[data-skin="soul_fighter"] .dance-mote {
+        width: 12px;
+        height: 3px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #a855f7, #22d3ee);
+      }
+      .stage[data-skin="cafe_cuties"] .dance-mote {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: linear-gradient(135deg, #fde047, #f472b6);
+      }
+      @keyframes gwenMoteFloat {
+        0% { opacity: 0; transform: translateY(10px) scale(0.5) rotate(0deg); }
+        35% { opacity: 0.92; }
+        100% { opacity: 0; transform: translateY(-54px) scale(1.05) rotate(135deg); }
+      }
+
+      /* Skin-themed TFT transformation burst (GPU transform/opacity only, zero idle cost) */
+      .skin-fx {
+        position: absolute;
+        left: 50%;
+        top: 56%;
+        width: 132px;
+        height: 132px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%) scale(0.35);
+        pointer-events: none;
+        opacity: 0;
+        border: 2px solid var(--gwen-accent, #38bdf8);
+        box-shadow:
+          0 0 26px var(--gwen-glow, rgba(56, 189, 248, 0.45)),
+          inset 0 0 20px var(--gwen-accent-soft, rgba(56, 189, 248, 0.25));
+        background: radial-gradient(circle, var(--gwen-accent-soft, rgba(56, 189, 248, 0.22)) 0%, transparent 68%);
+        z-index: 2;
+      }
+      .skin-fx::after {
+        content: "";
+        position: absolute;
+        inset: -8px;
+        border-radius: 50%;
+        border: 1.5px dashed var(--gwen-accent2, #818cf8);
+        opacity: 0.85;
+      }
+      .skin-fx.burst {
+        animation: gwenSkinBurst 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes gwenSkinBurst {
+        0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.35) rotate(0deg); }
+        60% { opacity: 0.72; transform: translate(-50%, -50%) scale(1.06) rotate(45deg); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(1.32) rotate(90deg); }
       }
 
       .speech-bubble {
@@ -802,248 +1191,185 @@
       }
       .timer-pill-btn.stop:hover { background: rgba(236, 72, 153, 0.42); }
 
-      /* TFT-inspired frosted glass emote panel */
-      .tft-menu {
+      /* TFT-style radial menu themed per active skin */
+      .radial-menu {
         position: absolute;
-        width: 278px;
-        padding: 10px;
-        border-radius: 14px;
-        background: linear-gradient(155deg, rgba(11, 18, 34, 0.92), rgba(15, 23, 42, 0.86));
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        border: 1px solid rgba(56, 189, 248, 0.38);
-        box-shadow: 0 14px 34px rgba(2, 6, 23, 0.65), 0 0 18px rgba(56, 189, 248, 0.16);
-        color: #f1f5f9;
+        left: 50%;
+        top: 50%;
+        width: 0;
+        height: 0;
+        transform: translate(var(--radial-dx, 0px), var(--radial-dy, 0px));
         pointer-events: none;
+        z-index: 5;
+      }
+      .radial-ring {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 170px;
+        height: 170px;
+        border-radius: 50%;
+        border: 1.5px solid var(--gwen-ring, rgba(56, 189, 248, 0.34));
+        box-shadow: 0 0 24px var(--gwen-glow, rgba(56, 189, 248, 0.32)), inset 0 0 18px var(--gwen-accent-soft, rgba(56, 189, 248, 0.16));
         opacity: 0;
-        transform: scale(0.92) translateY(6px);
-        transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-        z-index: 4;
+        transform: translate(-50%, -50%) scale(0.72);
+        transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
       }
-      .tft-menu.open {
-        pointer-events: auto;
+      .radial-menu.open .radial-ring {
         opacity: 1;
-        transform: scale(1) translateY(0);
+        transform: translate(-50%, -50%) scale(1);
       }
-      .tft-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 2px 4px 8px;
-        margin-bottom: 8px;
-        border-bottom: 1px solid rgba(56, 189, 248, 0.22);
-      }
-      .tft-title {
-        font-size: 11.5px;
-        font-weight: 700;
-        letter-spacing: 0.6px;
-        text-transform: uppercase;
-        color: #7dd3fc;
-      }
-      .tft-close {
+      .radial-slot {
         all: unset;
-        width: 20px;
-        height: 20px;
-        border-radius: 6px;
-        display: inline-flex;
+        box-sizing: border-box;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 14px;
-        color: #94a3b8;
-        cursor: pointer;
-        transition: background 0.14s ease, color 0.14s ease;
-      }
-      .tft-close:hover {
-        background: rgba(56, 189, 248, 0.18);
+        background: var(--gwen-bg, rgba(11, 18, 34, 0.74));
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1.5px solid var(--gwen-border, rgba(125, 211, 252, 0.62));
+        box-shadow: 0 6px 16px rgba(2, 6, 23, 0.55), 0 0 12px var(--gwen-glow, rgba(56, 189, 248, 0.3));
         color: #f8fafc;
-      }
-      .tft-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-      }
-      .tft-btn {
-        all: unset;
-        box-sizing: border-box;
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        padding: 7px 8px;
-        border-radius: 9px;
-        background: rgba(30, 41, 59, 0.62);
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        color: #e2e8f0;
-        font-size: 12px;
-        font-weight: 500;
         cursor: pointer;
-        transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.45);
+        transition:
+          opacity 0.16s ease,
+          transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+          background 0.14s ease,
+          border-color 0.14s ease,
+          box-shadow 0.14s ease;
       }
-      .tft-btn:hover {
-        background: rgba(56, 189, 248, 0.2);
-        border-color: #38bdf8;
-        color: #ffffff;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+      .radial-menu.open .radial-slot {
+        pointer-events: auto;
+        opacity: 1;
+        transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1);
       }
-      .tft-btn:active {
-        transform: scale(0.96);
+      .radial-menu.open .radial-slot:hover,
+      .radial-menu.open .radial-slot:focus-visible {
+        background: var(--gwen-accent-soft, rgba(56, 189, 248, 0.26));
+        border-color: var(--gwen-accent, #38bdf8);
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.62), 0 0 18px var(--gwen-glow, rgba(56, 189, 248, 0.5));
+        transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.13);
       }
-      .tft-btn:focus-visible {
-        outline: 2px solid #38bdf8;
+      .radial-menu.open .radial-slot:active {
+        transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(0.96);
       }
-      .tft-ico {
-        font-size: 14px;
-        line-height: 1;
-        flex-shrink: 0;
+      .radial-slot.active {
+        background: var(--gwen-accent-soft, rgba(56, 189, 248, 0.26));
+        border-color: var(--gwen-accent, #38bdf8);
       }
-      .tft-lbl {
+      .radial-slot svg {
+        width: 20px;
+        height: 20px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.85;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: 0.92;
+        filter: drop-shadow(0 0 5px var(--gwen-glow, rgba(56, 189, 248, 0.45)));
+      }
+      .radial-tooltip {
+        position: absolute;
+        left: 0;
+        top: -124px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--gwen-bg, rgba(11, 18, 34, 0.88));
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.55));
+        box-shadow: 0 6px 16px rgba(2, 6, 23, 0.55);
+        color: #f8fafc;
+        font-size: 11px;
+        font-weight: 600;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, 4px) scale(0.94);
+        transition: opacity 0.14s ease, transform 0.14s ease;
       }
-      .tft-timer-wrap {
-        margin-top: 8px;
-        padding-top: 8px;
-        border-top: 1px solid rgba(56, 189, 248, 0.2);
+      .radial-tooltip.show {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
       }
-      .tft-timer-toggle {
-        width: 100%;
-        justify-content: space-between;
-        border-color: rgba(56, 189, 248, 0.34);
-        background: rgba(56, 189, 248, 0.12);
-      }
-      .tft-timer-bar {
-        display: none;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-top: 6px;
-      }
-      .tft-timer-bar.open { display: flex; }
-      .tft-chip {
-        all: unset;
-        box-sizing: border-box;
-        flex: 1 1 20%;
-        text-align: center;
-        padding: 5px 6px;
-        border-radius: 7px;
-        background: rgba(30, 41, 59, 0.72);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        color: #e0f2fe;
-        font-size: 11px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.14s ease, border-color 0.14s ease;
-      }
-      .tft-chip:hover { background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; }
-      .tft-chip-wide { flex: 1 1 46%; }
-      .tft-chip-full { flex: 1 1 100%; }
-      .tft-custom-row {
-        flex: 1 1 100%;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-      .tft-num {
-        all: unset;
-        box-sizing: border-box;
-        width: 58px;
-        padding: 4px 6px;
-        border-radius: 7px;
-        background: rgba(2, 6, 23, 0.65);
-        border: 1px solid rgba(56, 189, 248, 0.3);
-        color: #f8fafc;
-        font-size: 11px;
-        font-weight: 600;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
-      }
-      .tft-num::placeholder { color: #64748b; font-weight: 500; }
-      .tft-num:focus { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.28); }
-      .tft-sep { color: #94a3b8; font-size: 11px; font-weight: 700; }
-      .tft-chip-go {
-        flex: 1 1 auto;
-        background: rgba(56, 189, 248, 0.22);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-      }
-      .tft-chip-stop {
-        background: rgba(236, 72, 153, 0.22);
-        border-color: rgba(244, 114, 182, 0.55);
-        color: #fdf2f8;
-      }
-      .tft-chip-stop:hover { background: rgba(236, 72, 153, 0.38); border-color: #f472b6; }
     `;
 
-    const stage = document.createElement("div");
-    stage.className = "stage";
+    stageEl = document.createElement("div");
+    stageEl.className = "stage";
+    applySkinTheme(settings.skin);
 
     const hitZone = document.createElement("div");
     hitZone.className = "hit-zone";
 
     menuEl = document.createElement("div");
-    menuEl.className = "tft-menu";
+    menuEl.className = "radial-menu";
     menuEl.setAttribute("role", "menu");
+    menuEl.setAttribute("aria-label", "Hành động Gwen");
 
-    const head = document.createElement("div");
-    head.className = "tft-head";
-    const title = document.createElement("span");
-    title.className = "tft-title";
-    title.textContent = "✦ Hành động Gwen";
-    const closeBtn = document.createElement("button");
-    closeBtn.className = "tft-close";
-    closeBtn.type = "button";
-    closeBtn.textContent = "×";
-    closeBtn.setAttribute("aria-label", "Đóng");
-    closeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeMenu();
-    });
-    head.append(title, closeBtn);
+    const ringEl = document.createElement("div");
+    ringEl.className = "radial-ring";
 
-    const grid = document.createElement("div");
-    grid.className = "tft-grid";
-    for (const item of TFT_ACTIONS) {
+    menuTooltipEl = document.createElement("div");
+    menuTooltipEl.className = "radial-tooltip";
+
+    radialBtnById = {};
+    const radius = 84;
+    const svgNs = "http://www.w3.org/2000/svg";
+    RADIAL_ACTIONS.forEach((item, idx) => {
+      const deg = -90 + idx * (360 / RADIAL_ACTIONS.length);
+      const rad = (deg * Math.PI) / 180;
+      const sx = Math.round(Math.cos(rad) * radius);
+      const sy = Math.round(Math.sin(rad) * radius);
+
       const btn = document.createElement("button");
-      btn.className = "tft-btn";
+      btn.className = "radial-slot";
       btn.type = "button";
       btn.setAttribute("role", "menuitem");
-      const ico = document.createElement("span");
-      ico.className = "tft-ico";
-      ico.textContent = item.icon;
-      const lbl = document.createElement("span");
-      lbl.className = "tft-lbl";
-      lbl.textContent = item.label;
-      btn.append(ico, lbl);
+      btn.setAttribute("aria-label", item.label);
+      btn.style.setProperty("--sx", `${sx}px`);
+      btn.style.setProperty("--sy", `${sy}px`);
+
+      const svg = document.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = item.svg;
+      btn.appendChild(svg);
+
+      const showTip = () => {
+        if (!menuTooltipEl) return;
+        menuTooltipEl.textContent = item.label;
+        menuTooltipEl.classList.add("show");
+      };
+      const hideTip = () => {
+        if (menuTooltipEl) menuTooltipEl.classList.remove("show");
+      };
+      btn.addEventListener("pointerenter", showTip);
+      btn.addEventListener("focus", showTip);
+      btn.addEventListener("pointerleave", hideTip);
+      btn.addEventListener("blur", hideTip);
+      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         closeMenu();
-        runTftAction(item);
+        runRadialAction(item.id);
       });
-      grid.appendChild(btn);
-    }
 
-    const timerWrap = document.createElement("div");
-    timerWrap.className = "tft-timer-wrap";
-    const timerToggle = document.createElement("button");
-    timerToggle.className = "tft-btn tft-timer-toggle";
-    timerToggle.type = "button";
-    timerToggle.setAttribute("role", "menuitem");
-    const timerToggleLeft = document.createElement("span");
-    const timerToggleIco = document.createElement("span");
-    timerToggleIco.className = "tft-ico";
-    timerToggleIco.textContent = "⏱️ ";
-    timerToggleLeft.append(timerToggleIco, document.createTextNode("Đồng hồ / Hẹn giờ"));
-    const timerToggleCaret = document.createElement("span");
-    timerToggleCaret.style.cssText = "font-size:10px;opacity:0.75";
-    timerToggleCaret.textContent = "▾";
-    timerToggle.append(timerToggleLeft, timerToggleCaret);
-    timerBarEl = document.createElement("div");
-    timerBarEl.className = "tft-timer-bar";
-    timerToggle.addEventListener("click", (e) => {
-      e.stopPropagation();
-      renderTftTimerBar();
-      timerBarEl.classList.toggle("open");
+      radialBtnById[item.id] = btn;
+      menuEl.appendChild(btn);
     });
-    timerWrap.append(timerToggle, timerBarEl);
+    menuEl.prepend(ringEl);
+    menuEl.appendChild(menuTooltipEl);
 
     timerPillEl = document.createElement("div");
     timerPillEl.className = "timer-pill";
@@ -1087,21 +1413,47 @@
       timerPillEl.classList.toggle("expanded", timerPillExpanded);
     });
 
-    exprEl = document.createElement("div");
-    exprEl.className = "expr-badge";
-    exprEl.dataset.expr = "normal";
+    fxEl = document.createElement("div");
+    fxEl.className = "skin-fx";
+
+    danceEnvEl = document.createElement("div");
+    danceEnvEl.className = "dance-env";
+    danceEnvEl.innerHTML = '<div class="dance-floor-glow"></div><div class="dance-swirl"><div class="dance-ring"></div><div class="dance-ring inner"></div></div>';
+
+    danceShockEl = document.createElement("div");
+    danceShockEl.className = "dance-shock";
+    danceShockEl.innerHTML = '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M12 42 L4 14 L22 25 L32 4 L42 25 L60 14 L52 42 Z"/></svg>';
+
+    danceMotesEl = document.createElement("div");
+    danceMotesEl.className = "dance-motes";
+    const motePos = [
+      ["16%", "28%", "0s"],
+      ["82%", "32%", "0.28s"],
+      ["24%", "54%", "0.56s"],
+      ["76%", "56%", "0.84s"],
+      ["34%", "24%", "1.12s"],
+      ["68%", "26%", "1.36s"],
+    ];
+    for (const [mx, my, md] of motePos) {
+      const m = document.createElement("span");
+      m.className = "dance-mote";
+      m.style.setProperty("--mx", mx);
+      m.style.setProperty("--my", my);
+      m.style.setProperty("--md", md);
+      danceMotesEl.appendChild(m);
+    }
 
     speechEl = document.createElement("div");
     speechEl.className = "speech-bubble";
 
-    menuEl.append(head, grid, timerWrap);
-    stage.append(hitZone, exprEl, speechEl, timerPillEl, menuEl);
-    shadow.append(style, stage);
+    stageEl.append(danceEnvEl, hitZone, fxEl, danceShockEl, danceMotesEl, speechEl, timerPillEl, menuEl);
+    shadow.append(style, stageEl);
     (document.body || document.documentElement).appendChild(hostEl);
     syncTimerUi(Date.now());
 
-    // Drag & Drop + Left-click + Right-click TFT menu on hitZone (zero global drag listeners)
+    // Drag & Drop + Left-click + Right-click radial menu on hitZone (zero global drag listeners)
     let dragging = false;
+    let dragFromDoll = false;
     let activePointerId = null;
     let moved = false;
     let lastDizzyAt = 0;
@@ -1116,6 +1468,7 @@
       e.preventDefault();
       e.stopPropagation();
       dragging = true;
+      dragFromDoll = state === "doll";
       activePointerId = e.pointerId;
       moved = false;
       lastShakeDir = 0;
@@ -1141,7 +1494,7 @@
       if (!moved && Math.hypot(dx, dy) >= 4) {
         moved = true;
         closeMenu();
-        startDragVisuals();
+        if (!dragFromDoll) startDragVisuals();
       }
       if (moved) {
         const c = clampToViewport(origX + dx, origY + dy);
@@ -1156,7 +1509,7 @@
         prevMoveX = e.clientX;
         prevMoveAt = lastMoveAt = now;
 
-        if (Math.abs(stepDx) >= 7) {
+        if (!dragFromDoll && Math.abs(stepDx) >= 7) {
           const dir = Math.sign(stepDx);
           if (dir !== lastShakeDir) {
             lastShakeDir = dir;
@@ -1176,7 +1529,9 @@
     function finishPointer(e, cancelled = false) {
       if (!dragging) return;
       const pid = e && e.pointerId != null ? e.pointerId : activePointerId;
+      const wasDoll = dragFromDoll;
       dragging = false;
+      dragFromDoll = false;
       activePointerId = null;
       dragTiltTarget = 0;
       hitZone.classList.remove("dragging");
@@ -1186,7 +1541,7 @@
         } catch {}
       }
       if (cancelled) {
-        if (moved) {
+        if (moved && !wasDoll) {
           if (mixer) goIdle();
           else state = "idle";
         }
@@ -1200,14 +1555,13 @@
           return;
         }
         triggerQuickEmote();
+      } else if (wasDoll) {
+        // Keep doll-locked state when dragged to a new position
+        return;
       } else if (mixer) {
         const landClip = actions["Idle_In"] ? "Idle_In" : "Dive_Out";
-        state = "emote";
-        walkTargetX = null;
-        targetYaw = 0;
-        const act = playClip(landClip, THREE.LoopOnce, 0.14);
+        const act = playTimedClip(landClip, { fade: 0.14 });
         const dur = act ? Math.min(2600, Math.max(950, act.getClip().duration * 1000)) : 1200;
-        stateEndAt = performance.now() + dur;
         const dropExpr = posY < window.innerHeight - PET_SIZE - 40 ? "wink_tongue" : "happy_closed";
         setExpression(dropExpr, Math.max(2000, dur), true);
         showSpeech("Đáp đất an toàn!", 2200);
@@ -1234,7 +1588,360 @@
     window.addEventListener("resize", onWindowResize, { signal });
     window.addEventListener("scroll", onWindowScroll, { passive: true, signal });
     window.addEventListener("blur", cancelDragFn, { signal });
-    return stage;
+    return stageEl;
+  }
+
+  function disposeObject3D(root) {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          for (const val of Object.values(m)) {
+            if (val && typeof val.dispose === "function") val.dispose();
+          }
+          m.dispose();
+        }
+      }
+    });
+  }
+
+  function textureHasRealAlpha(img, cache, matName) {
+    if (!img) return false;
+    if (cache.has(img)) return cache.get(img);
+    let hasAlpha = false;
+    try {
+      const w = Math.min(64, img.width || 64);
+      const h = Math.min(64, img.height || 64);
+      const cvs = document.createElement("canvas");
+      cvs.width = w;
+      cvs.height = h;
+      const ctx = cvs.getContext("2d", { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] < 245) {
+            hasAlpha = true;
+            break;
+          }
+        }
+      }
+    } catch {
+      hasAlpha = /eye|mouth|sleeve|vfx/i.test(matName || "");
+    }
+    cache.set(img, hasAlpha);
+    return hasAlpha;
+  }
+
+  function classifySkinnedMesh(mesh) {
+    const matName = mesh.material?.name || "";
+    if (/^doll/i.test(matName)) return "doll";
+    if (/^arms$/i.test(matName)) return "arms";
+    if (/^flower$/i.test(matName)) return "flower";
+    if (/^scissors/i.test(matName)) return "scissors";
+    const geo = mesh.geometry;
+    const bones = mesh.skeleton?.bones;
+    const jAttr = geo?.attributes?.joints_0 || geo?.attributes?.skinIndex;
+    if (bones && jAttr) {
+      const idx = geo.index;
+      const count = idx ? idx.count : jAttr.count;
+      const step = Math.max(1, Math.floor(count / 240));
+      let dollHits = 0;
+      let scisHits = 0;
+      let samples = 0;
+      for (let i = 0; i < count; i += step) {
+        const vi = idx ? idx.getX(i) : i;
+        const bname = bones[jAttr.getX(vi)]?.name || "";
+        if (bname.startsWith("Doll_")) dollHits++;
+        else if (bname.startsWith("Scissors_")) scisHits++;
+        samples++;
+      }
+      if (samples > 0 && dollHits / samples > 0.5) return "doll";
+      if (samples > 0 && scisHits / samples > 0.5) return "scissors";
+    }
+    return "human";
+  }
+
+  function computeIndexedBounds(root) {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.visible) return;
+      const geo = obj.geometry;
+      const pos = geo?.attributes?.position;
+      if (!pos) return;
+      const idx = geo.index;
+      if (idx) {
+        for (let i = 0; i < idx.count; i++) {
+          v.fromBufferAttribute(pos, idx.getX(i)).applyMatrix4(obj.matrixWorld);
+          box.expandByPoint(v);
+        }
+      } else {
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+          box.expandByPoint(v);
+        }
+      }
+    });
+    return box;
+  }
+
+  function prepareSkinModel(root) {
+    const alphaCache = new Map();
+    const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
+    const rig = {
+      humanMeshes: [],
+      dollMeshes: [],
+      scissorsMeshes: [],
+      armsMeshes: [],
+      flowerMeshes: [],
+      eyeMeshes: {},
+      mouthMeshes: {},
+      hasDualMeshes: false,
+    };
+
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+
+      const mat = obj.material;
+      const name = mat?.name || "";
+      // Permanently hide untextured VFX placeholders, stage domes, smear streaks, and Car prop
+      if (!mat || !mat.map || /^(env_|smears|car$|metal$|smoke|tongue$)/i.test(name)) {
+        obj.visible = false;
+        return;
+      }
+
+      if (typeof mat.userData?.renderOrder === "number") {
+        obj.renderOrder = mat.userData.renderOrder;
+      }
+
+      const eyeMatch = /^eye_.*?(base|smile|playful|surprise|tongue|love|scallion)$/i.exec(name);
+      const mouthMatch = /^mouth_.*?(base|smile|playful|surprise)$/i.exec(name);
+      const isFinisherFace = /finisher/i.test(name);
+      const isExtraExpr = /^(eye_|mouth_)/i.test(name) && (isFinisherFace || (!eyeMatch && !mouthMatch));
+      if (isExtraExpr) {
+        obj.visible = false;
+        return;
+      }
+
+      const isFaceOverlay = Boolean(eyeMatch || mouthMatch);
+      const hasAlpha = textureHasRealAlpha(mat.map.image, alphaCache, name);
+
+      mat.map.colorSpace = THREE.SRGBColorSpace;
+      mat.map.anisotropy = maxAniso;
+      mat.map.needsUpdate = true;
+
+      if (hasAlpha) {
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.depthTest = true;
+      } else {
+        // Solid textures exported as BLEND by Khada must write depth to prevent Face/Hair bleed-through
+        mat.transparent = false;
+        mat.depthWrite = true;
+        mat.depthTest = true;
+        mat.alphaTest = 0;
+      }
+      if (isFaceOverlay) {
+        obj.renderOrder = eyeMatch ? 10 : 11;
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = -2;
+        mat.polygonOffsetUnits = -2;
+      }
+      mat.needsUpdate = true;
+
+      if (eyeMatch) {
+        rig.eyeMeshes[eyeMatch[1].toLowerCase()] = obj;
+        return;
+      }
+      if (mouthMatch) {
+        rig.mouthMeshes[mouthMatch[1].toLowerCase()] = obj;
+        return;
+      }
+
+      const role = classifySkinnedMesh(obj);
+      if (role === "doll") rig.dollMeshes.push(obj);
+      else if (role === "scissors") rig.scissorsMeshes.push(obj);
+      else if (role === "arms") rig.armsMeshes.push(obj);
+      else if (role === "flower") rig.flowerMeshes.push(obj);
+      else rig.humanMeshes.push(obj);
+    });
+
+    rig.hasDualMeshes = rig.dollMeshes.length > 0 && rig.humanMeshes.length > 0;
+    skinRig = rig;
+    visualMode = "human";
+    currentExpr = "normal";
+    updateModelParts();
+  }
+
+  function updateModelParts() {
+    if (!modelRoot) return;
+    let showDoll = false;
+    let showScissors = true;
+    let showArms = false;
+    let showFlower = false;
+
+    if (visualMode === "doll_enter") {
+      showDoll = skinRig.hasDualMeshes && (!currentAction || currentAction.time >= 0.68);
+      if (showDoll && !deathSwapBurstDone) {
+        deathSwapBurstDone = true;
+        triggerSkinFx();
+      }
+    } else if (visualMode === "doll_run" || visualMode === "doll_wake") {
+      showDoll = skinRig.hasDualMeshes;
+    } else if (visualMode === "doll_wake_rose") {
+      showDoll = skinRig.hasDualMeshes;
+      showScissors = false;
+      showFlower = skinRig.flowerMeshes.length > 0;
+    } else if (visualMode === "dance_in" || visualMode === "dance_loop") {
+      showDoll = false;
+      showScissors = false;
+      showArms = skinRig.armsMeshes.length > 0;
+    }
+
+    const showHuman = !showDoll;
+    for (const m of skinRig.humanMeshes) m.visible = showHuman;
+    for (const m of skinRig.dollMeshes) m.visible = showDoll;
+    for (const m of skinRig.scissorsMeshes) m.visible = showScissors;
+    for (const m of skinRig.armsMeshes) m.visible = showArms;
+    for (const m of skinRig.flowerMeshes) m.visible = showFlower;
+
+    let preset = FACE_PRESETS[currentExpr] || FACE_PRESETS.normal;
+    let showShock = false;
+    let showDanceEnv = false;
+
+    if (visualMode === "dance_in") {
+      const t = currentAction ? currentAction.time : 0;
+      if (t < 1.1) {
+        preset = { eye: "playful", mouth: "playful" };
+      } else if (t < 1.98) {
+        preset = { eye: "scallion", mouth: "surprise" };
+        showShock = true;
+      } else {
+        preset = { eye: "smile", mouth: "smile" };
+        showDanceEnv = true;
+      }
+    } else if (visualMode === "dance_loop") {
+      showDanceEnv = true;
+      const dur = currentAction ? currentAction.getClip().duration : 3.77;
+      const lt = currentAction && dur > 0 ? (currentAction.time % dur) : 0;
+      if (lt < 0.48) {
+        preset = { eye: "smile", mouth: "smile" };
+      } else if (lt < 2.75) {
+        preset = { eye: "base", mouth: "smile" };
+      } else {
+        preset = { eye: "base", mouth: "playful" };
+      }
+    }
+
+    if (danceShockEl) danceShockEl.classList.toggle("show", showShock);
+    if (danceEnvEl) danceEnvEl.classList.toggle("show", showDanceEnv);
+    if (danceMotesEl) danceMotesEl.classList.toggle("show", showDanceEnv);
+
+    const activeEye = skinRig.eyeMeshes[preset.eye] || skinRig.eyeMeshes.base || null;
+    const activeMouth = skinRig.mouthMeshes[preset.mouth] || skinRig.mouthMeshes.base || null;
+    for (const m of Object.values(skinRig.eyeMeshes)) m.visible = showHuman && m === activeEye;
+    for (const m of Object.values(skinRig.mouthMeshes)) m.visible = showHuman && m === activeMouth;
+  }
+
+  async function loadSkinModel(skinId) {
+    if (!scene || !camera || !petPivot) return;
+    const seq = ++skinLoadSeq;
+    const skin = getSkin(skinId);
+    applySkinTheme(skin.id);
+
+    let buffer;
+    try {
+      const url = chrome.runtime.getURL(skin.glb);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${skin.glb}`);
+      buffer = await res.arrayBuffer();
+    } catch (err) {
+      console.warn("[Gwen Chrome Pet] Failed to fetch skin:", skin.id, err);
+      return;
+    }
+    if (seq !== skinLoadSeq || !settings.enabled || !scene || !petPivot) return;
+
+    const loader = new GLTFLoader();
+    await new Promise((resolve) => {
+      loader.parse(
+        buffer,
+        "",
+        (gltf) => {
+          if (seq !== skinLoadSeq || !settings.enabled || !scene || !petPivot) {
+            disposeObject3D(gltf.scene);
+            resolve();
+            return;
+          }
+          if (mixer) {
+            mixer.stopAllAction();
+            mixer = null;
+          }
+          if (modelRoot) {
+            petPivot.remove(modelRoot);
+            disposeObject3D(modelRoot);
+            modelRoot = null;
+          }
+          currentAction = null;
+          pendingFinishAction = null;
+          actions = {};
+          queuedStep = null;
+
+          modelRoot = gltf.scene;
+          prepareSkinModel(modelRoot);
+
+          // Compute bounds strictly from visible indexed triangles (ignores unindexed Env verts in Soul Fighter)
+          let box = computeIndexedBounds(modelRoot);
+          if (box.isEmpty()) box = new THREE.Box3().setFromObject(modelRoot);
+          const sz = box.getSize(new THREE.Vector3());
+          const scale = 1.65 / Math.max(sz.y, 0.001);
+          modelRoot.scale.setScalar(scale);
+          box = computeIndexedBounds(modelRoot);
+          if (box.isEmpty()) box = new THREE.Box3().setFromObject(modelRoot);
+          const center = box.getCenter(new THREE.Vector3());
+          modelRoot.position.set(-center.x, -box.min.y, -center.z);
+          petPivot.rotation.set(0, 0, 0);
+          petPivot.add(modelRoot);
+
+          // Keep uniform slightly downward-pitched TFT/Khada camera aimed at model chest/face
+          const normH = Math.max(0.5, box.max.y - box.min.y);
+          camera.position.set(0, 2.51, 3.54);
+          camera.lookAt(0, normH * 0.52, 0);
+
+          mixer = new THREE.AnimationMixer(modelRoot);
+          mixer.addEventListener("finished", (e) => {
+            if (!pendingFinishAction || e.action !== pendingFinishAction) return;
+            pendingFinishAction = null;
+            if (state !== "emote") return;
+            const fn = queuedStep;
+            queuedStep = null;
+            if (fn) fn();
+            else goIdle();
+          });
+          for (const clip of gltf.animations) {
+            actions[clip.name] = mixer.clipAction(clip);
+          }
+
+          if (state === "drag") {
+            startDragVisuals();
+          } else if (timerState.status === "alarm") {
+            startAlarmVisuals(performance.now());
+          } else {
+            enterSpawnDoll();
+          }
+          resolve();
+        },
+        (err) => {
+          console.warn("[Gwen Chrome Pet] GLTFLoader parse failed:", skin.id, err);
+          resolve();
+        },
+      );
+    });
   }
 
   async function mountPet() {
@@ -1249,7 +1956,7 @@
         antialias: true,
         powerPreference: "low-power",
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(PET_SIZE, PET_SIZE);
       renderer.setClearColor(0x000000, 0);
       renderer.shadowMap.enabled = false;
@@ -1272,56 +1979,14 @@
       dirLight.position.set(2.5, 4.0, 3.5);
       scene.add(dirLight);
 
-      const glbUrl = chrome.runtime.getURL("assets/chibi_gwen.glb");
-      const res = await fetch(glbUrl);
-      const buffer = await res.arrayBuffer();
+      petPivot = new THREE.Group();
+      scene.add(petPivot);
+
+      await loadSkinModel(settings.skin);
       if (!settings.enabled || !renderer) {
         destroyPet();
         return;
       }
-
-      const loader = new GLTFLoader();
-      loader.parse(
-        buffer,
-        "",
-        (gltf) => {
-          if (!settings.enabled || !scene) return;
-          modelRoot = gltf.scene;
-          modelRoot.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = false;
-              obj.receiveShadow = false;
-            }
-          });
-
-          const box = new THREE.Box3().setFromObject(modelRoot);
-          const sz = box.getSize(new THREE.Vector3());
-          const scale = 1.65 / Math.max(sz.y, 0.001);
-          modelRoot.scale.setScalar(scale);
-          box.setFromObject(modelRoot);
-          const center = box.getCenter(new THREE.Vector3());
-          modelRoot.position.set(-center.x, -box.min.y, -center.z);
-          scene.add(modelRoot);
-
-          mixer = new THREE.AnimationMixer(modelRoot);
-          actions = {};
-          for (const clip of gltf.animations) {
-            actions[clip.name] = mixer.clipAction(clip);
-          }
-
-          if (state === "drag") {
-            startDragVisuals();
-          } else if (actions["Idle_In"]) {
-            state = "emote";
-            const act = playClip("Idle_In", THREE.LoopOnce, 0.1);
-            stateEndAt = performance.now() + (act ? act.getClip().duration * 1000 : 1400);
-            setExpression("normal", 1800, true);
-          } else {
-            goIdle(7000, 6000, true);
-          }
-        },
-        () => {},
-      );
 
       let lastFrame = 0;
       const tick = (now) => {
@@ -1331,23 +1996,27 @@
         const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 1 / 30;
         lastFrame = now;
 
-        if (exprEl && exprHideAt < Infinity && now >= exprHideAt) {
-          exprEl.classList.remove("show");
+        if (exprHideAt < Infinity && now >= exprHideAt) {
           exprHideAt = Infinity;
+          currentExpr = "normal";
+          updateModelParts();
         }
         if (speechEl && speechHideAt < Infinity && now >= speechHideAt) {
           speechEl.classList.remove("show");
           speechHideAt = Infinity;
         }
 
-        if (state === "drag" && now - lastMoveAt > 45) {
+        if ((state === "drag" || state === "doll") && now - lastMoveAt > 45) {
           dragTiltTarget *= Math.exp(-dt * 14);
         }
 
-        if (mixer) mixer.update(dt);
-        if (modelRoot) {
-          modelRoot.rotation.y += (targetYaw - modelRoot.rotation.y) * Math.min(1, dt * 8);
-          modelRoot.rotation.z += (dragTiltTarget - modelRoot.rotation.z) * Math.min(1, dt * 11);
+        if (mixer) {
+          mixer.update(dt);
+          updateModelParts();
+        }
+        if (petPivot) {
+          petPivot.rotation.y += (targetYaw - petPivot.rotation.y) * Math.min(1, dt * 8);
+          petPivot.rotation.z += (dragTiltTarget - petPivot.rotation.z) * Math.min(1, dt * 11);
         }
 
         if (mixer) {
@@ -1356,11 +2025,26 @@
             const step = Math.sign(diff) * Math.min(Math.abs(diff), walkSpeed * dt);
             posX += step;
             applyHostPos();
-            if (Math.abs(walkTargetX - posX) <= 3) goIdle();
-          } else if (state === "emote" && now >= stateEndAt) {
-            goIdle();
+            if (Math.abs(walkTargetX - posX) <= 3) {
+              const wasDollRun = /^run0?1$/i.test(activeWalkClip);
+              const dollIdleIn = wasDollRun ? findClip(/doll_idlein/i, "") : "";
+              if (wasDollRun && dollIdleIn && actions[dollIdleIn]) {
+                triggerSkinFx();
+                playTimedClip(dollIdleIn, { fade: 0.12, expr: "excited", vMode: "doll_to_human", useFinished: true });
+              } else {
+                goIdle();
+              }
+            }
+          } else if (state === "emote" && !pendingFinishAction && now >= stateEndAt) {
+            if (queuedStep) {
+              const fn = queuedStep;
+              queuedStep = null;
+              fn();
+            } else {
+              goIdle();
+            }
           } else if (state === "idle" && now >= nextAutoAt) {
-            runAutoBehavior(now);
+            runAutoBehavior();
           }
         }
 
@@ -1439,20 +2123,23 @@
     soonSecondSnipAt = 0;
     lastTimerCheckAt = 0;
 
-    if (scene) {
-      scene.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            for (const val of Object.values(m)) {
-              if (val && typeof val.dispose === "function") val.dispose();
-            }
-            m.dispose();
-          }
-        }
-      });
-    }
+    skinLoadSeq++;
+    queuedStep = null;
+    pendingFinishAction = null;
+    visualMode = "human";
+    activeWalkClip = "";
+    deathSwapBurstDone = false;
+    skinRig = {
+      humanMeshes: [],
+      dollMeshes: [],
+      scissorsMeshes: [],
+      armsMeshes: [],
+      flowerMeshes: [],
+      eyeMeshes: {},
+      mouthMeshes: {},
+      hasDualMeshes: false,
+    };
+    if (scene) disposeObject3D(scene);
     if (renderer) {
       renderer.dispose();
       try { renderer.forceContextLoss(); } catch {}
@@ -1460,9 +2147,11 @@
     if (hostEl) hostEl.remove();
 
     hostEl = null;
+    stageEl = null;
     shadow = null;
     menuEl = null;
-    timerBarEl = null;
+    menuTooltipEl = null;
+    radialBtnById = {};
     timerPillEl = null;
     timerPillIconEl = null;
     timerPillTextEl = null;
@@ -1470,12 +2159,14 @@
     timerPillStopBtn = null;
     timerPillExpanded = false;
     lastPillText = "";
-    lastBarStatus = "";
     if (alarmOwner === TAB_ID) {
       alarmOwner = null;
       chrome.storage.local.set({ alarmOwner: null });
     }
-    exprEl = null;
+    fxEl = null;
+    danceEnvEl = null;
+    danceShockEl = null;
+    danceMotesEl = null;
     speechEl = null;
     exprHideAt = Infinity;
     speechHideAt = Infinity;
@@ -1484,6 +2175,7 @@
     scene = null;
     camera = null;
     mixer = null;
+    petPivot = null;
     modelRoot = null;
     actions = {};
     currentAction = null;
@@ -1495,26 +2187,27 @@
       mountPet();
       return;
     }
-    if (!mixer || state === "drag" || state === "alarm") return;
+    if (!mixer || state === "drag" || state === "alarm" || state === "doll") return;
     const now = performance.now();
     if (eventKind === "created") {
-      runTftAction(TFT_ACTIONS[5]); // Greeting
+      runRadialAction("interact");
       return;
     }
     // On tab switch: gentle cooldown + 45% chance to wave or trot
     if (now - lastTabReactAt < 12000 || Math.random() > 0.45) return;
     lastTabReactAt = now;
     if (Math.random() < 0.65) {
-      runTftAction(TFT_ACTIONS[5]); // Greeting
+      runRadialAction("interact");
     } else {
-      runTftAction(TFT_ACTIONS[1]); // Short cheerful run
+      runRadialAction("run");
     }
   }
 
   // Sync initial & live settings + timer state
-  chrome.storage.local.get({ enabled: true, muted: false, timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
+  chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
     settings.enabled = res.enabled;
     settings.muted = res.muted;
+    settings.skin = getSkin(res.skin).id;
     timerState = T.normalizeTimer(res.timer);
     alarmOwner = res.alarmOwner || null;
     if (settings.enabled) mountPet();
@@ -1523,6 +2216,20 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.muted) settings.muted = Boolean(changes.muted.newValue);
+    if (changes.skin) {
+      const nextSkin = getSkin(changes.skin.newValue).id;
+      if (nextSkin !== settings.skin) {
+        settings.skin = nextSkin;
+        if (renderer && scene) {
+          if (document.hidden) {
+            skinDirty = true;
+          } else {
+            skinDirty = false;
+            loadSkinModel(settings.skin).catch(() => {});
+          }
+        }
+      }
+    }
     if (changes.alarmOwner) {
       alarmOwner = changes.alarmOwner.newValue || null;
       if (alarmOwner !== TAB_ID) nextAlarmSnipAt = 0;
@@ -1544,6 +2251,7 @@
   });
 
   document.addEventListener("visibilitychange", () => {
+    if (stageEl) stageEl.classList.toggle("hibernated", document.hidden);
     if (document.hidden) {
       if (cancelDragFn) cancelDragFn();
       nextAlarmSnipAt = 0;
@@ -1555,8 +2263,16 @@
       if (state === "alarm") state = "idle";
     } else if (settings.enabled) {
       lastTimerCheckAt = 0;
-      if (!renderer) mountPet();
-      else syncTimerUi(Date.now());
+      if (!renderer) {
+        skinDirty = false;
+        mountPet();
+      } else {
+        if (skinDirty) {
+          skinDirty = false;
+          loadSkinModel(settings.skin).catch(() => {});
+        }
+        syncTimerUi(Date.now());
+      }
     }
   });
 
@@ -1566,7 +2282,7 @@
       reactToTabEvent(msg.event);
     } else if (msg.type === "GWEN_COMMAND" && msg.action === "wave") {
       if (!renderer) mountPet();
-      else runTftAction(TFT_ACTIONS[5]);
+      else runRadialAction("interact");
     }
   });
 })();
