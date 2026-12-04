@@ -6,7 +6,9 @@
   const THREE = globalThis.__GWEN_THREE;
   const GLTFLoader = globalThis.__GWEN_GLTF?.GLTFLoader;
   const T = globalThis.__GWEN_TIMER;
+  const S = globalThis.__GWEN_SPEECH;
   if (!THREE || !GLTFLoader || !T) return;
+  const speechPicker = S ? S.createPicker() : null;
 
   const PET_SIZE = 220;
   const FPS_INTERVAL = 1000 / 30;
@@ -17,7 +19,7 @@
     normal: { eye: "base", mouth: "base" },
     happy_closed: { eye: "smile", mouth: "smile" },
     surprised: { eye: "surprise", mouth: "surprise" },
-    derp: { eye: "scallion", mouth: "surprise" },
+    derp: { eye: "derp", mouth: "smile" },
     wink_tongue: { eye: "tongue", mouth: "playful" },
     excited: { eye: "love", mouth: "smile" },
     playful: { eye: "playful", mouth: "playful" },
@@ -27,6 +29,7 @@
     base: {
       id: "base",
       glb: "assets/chibi_gwen.glb",
+      derpTex: "assets/Texture_Base_chibi_Gwen.png",
       accent: "#38bdf8",
       accent2: "#818cf8",
       shock: "#facc15",
@@ -39,6 +42,7 @@
     crystal_rose: {
       id: "crystal_rose",
       glb: "assets/chibi_crystal_rose_gwen.glb",
+      derpTex: "assets/Texture_Chibi_Crystal_Rose_Gwen.png",
       accent: "#f472b6",
       accent2: "#fbbf24",
       shock: "#fb7185",
@@ -51,6 +55,7 @@
     soul_fighter: {
       id: "soul_fighter",
       glb: "assets/chibi_soul_fighter_gwen.glb",
+      derpTex: "assets/Texture_Chibi_soul_fighter_gwen.png",
       accent: "#c084fc",
       accent2: "#22d3ee",
       shock: "#a855f7",
@@ -63,6 +68,7 @@
     cafe_cuties: {
       id: "cafe_cuties",
       glb: "assets/prestige_chibi_cafe_cuties_gwen.glb",
+      derpTex: "assets/Texture_Prestige_Chibi_Cafe_Cuties_Gwen.png",
       accent: "#fbbf24",
       accent2: "#60a5fa",
       shock: "#fde047",
@@ -74,7 +80,7 @@
     },
   };
 
-  // 5 selectable TFT radial menu actions with minimalist SVG paths (24x24 viewBox)
+  // 6 selectable TFT radial menu actions with minimalist SVG paths (24x24 viewBox)
   const RADIAL_ACTIONS = [
     {
       id: "interact",
@@ -101,9 +107,19 @@
       label: "Nhảy",
       svg: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
     },
+    {
+      id: "derp",
+      label: "Mặt ngố mắt lé",
+      svg: '<circle cx="8.5" cy="9" r="3"/><circle cx="7.4" cy="9.8" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="3"/><circle cx="16.6" cy="8.2" r="1" fill="currentColor" stroke="none"/><path d="M8.5 15.2c1.2 1.8 5.8 1.8 7 0"/>',
+    },
+    {
+      id: "speech",
+      label: "Bong bóng thoại",
+      svg: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+    },
   ];
 
-  let settings = { enabled: true, muted: false, skin: "base" };
+  let settings = { enabled: true, muted: false, speechEnabled: true, skin: "base" };
   let timerState = T.normalizeTimer(null);
   let hostEl = null;
   let stageEl = null;
@@ -166,6 +182,7 @@
   let currentExpr = "normal";
   let exprHideAt = Infinity;
   let speechHideAt = Infinity;
+  let lastAutoSpeechAt = 0;
   let lastScrollY = window.scrollY || 0;
   let lastScrollAt = 0;
   let lastScrollReactAt = 0;
@@ -295,11 +312,30 @@
     updateModelParts();
   }
 
-  function showSpeech(text, holdMs = 2200) {
-    if (!speechEl) return;
+  function hideSpeech() {
+    if (speechEl) speechEl.classList.remove("show");
+    speechHideAt = Infinity;
+  }
+
+  function showSpeech(text, holdMs = 2600) {
+    if (!speechEl || !settings.speechEnabled || document.hidden || !text) {
+      hideSpeech();
+      return;
+    }
     speechEl.textContent = text;
     speechEl.classList.add("show");
     speechHideAt = performance.now() + holdMs;
+  }
+
+  function speakAction(actionId, { holdMs = 2600, isAuto = false } = {}) {
+    if (!speechPicker || !settings.speechEnabled || document.hidden) return;
+    if (isAuto) {
+      const now = performance.now();
+      if (now - lastAutoSpeechAt < 12000) return;
+      lastAutoSpeechAt = now;
+    }
+    const line = speechPicker.pickLine(actionId, settings.skin);
+    if (line) showSpeech(line, holdMs);
   }
 
   function findClip(nameOrRegex, fallback = "Idle_Base") {
@@ -363,6 +399,15 @@
     if (btn) btn.classList.toggle("active", state === "doll");
   }
 
+  function syncSpeechButtonState() {
+    const btn = radialBtnById.speech;
+    if (!btn) return;
+    btn.classList.toggle("active", settings.speechEnabled);
+    const label = settings.speechEnabled ? "Tắt bong bóng thoại" : "Bật bong bóng thoại";
+    btn.setAttribute("aria-label", label);
+    btn.dataset.label = label;
+  }
+
   function playTimedClip(clipName, opts = {}) {
     const {
       loop = THREE.LoopOnce,
@@ -394,7 +439,7 @@
     return act;
   }
 
-  function enterDollRest(fade = 0.16) {
+  function enterDollRest(fade = 0.16, { silent = false } = {}) {
     if (!mixer) return;
     state = "doll";
     queuedStep = null;
@@ -408,6 +453,7 @@
     syncDollButtonState();
     playClip(findClip(/^death$/i), THREE.LoopOnce, fade);
     setExpression("normal", 0);
+    if (!silent) speakAction("doll_rest");
   }
 
   function enterSpawnDoll() {
@@ -419,10 +465,10 @@
         expr: "excited",
         vMode: "human",
         useFinished: true,
-        next: () => enterDollRest(0.16),
+        next: () => enterDollRest(0.16, { silent: true }),
       });
     } else {
-      enterDollRest(0.1);
+      enterDollRest(0.1, { silent: true });
     }
   }
 
@@ -441,7 +487,7 @@
     nextAutoAt = performance.now() + delayMin + Math.random() * delaySpread;
   }
 
-  function startWalk(destX, fast = false, forcedClip = "") {
+  function startWalk(destX, fast = false, forcedClip = "", isAuto = false) {
     const minX = 16;
     const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE - 16);
     const tx = Math.max(minX, Math.min(maxX, destX));
@@ -463,9 +509,10 @@
     targetYaw = tx > posX ? 1.15 : -1.15;
     playClip(runClip, THREE.LoopRepeat, 0.16, wasDoll);
     setExpression(isDollRun ? "normal" : "playful", 0);
+    speakAction("run", { isAuto });
   }
 
-  function startDiveRelocate() {
+  function startDiveRelocate(isAuto = false) {
     if (!mixer || !actions["Dive_In"] || !actions["Dive_Out"]) {
       goIdle();
       return;
@@ -490,6 +537,7 @@
         posY = c.y;
         applyHostPos();
         triggerSkinFx();
+        speakAction("dive", { isAuto });
         // After Dive_Out finishes, return to normal active idle (never auto-lock into Doll)
         playTimedClip("Dive_Out", {
           fade: 0.12,
@@ -509,6 +557,7 @@
     const roseClip = isCrystalRose ? findClip(/laughroseloop/i, "") : "";
     const laugh1 = roseClip || findClip(/^laugh0?1$/i, "");
     const laugh2 = findClip(/^laugh0?2$/i, "");
+    speakAction("doll_wake");
 
     const popToHuman = () => {
       triggerSkinFx();
@@ -544,15 +593,17 @@
     }
   }
 
-  function executeRadialAction(actionId, fromDoll = false) {
+  function executeRadialAction(actionId, fromDoll = false, isAuto = false) {
     if (!mixer) return;
     if (actionId === "interact") {
       playTimedClip(findClip(/^interact$/i), { expr: "playful", vMode: "human", useFinished: true });
+      speakAction("interact", { isAuto });
       return;
     }
     if (actionId === "taunt") {
       playSnip();
       playTimedClip(findClip(/tuant/i, "Interact"), { expr: "wink_tongue", vMode: "human", useFinished: true });
+      speakAction("interact");
       return;
     }
     if (actionId === "run") {
@@ -560,10 +611,10 @@
       const goRight = posX < window.innerWidth * 0.5;
       const chosen = pickRandomRunClip();
       if (fromDoll && !/^run0?1$/i.test(chosen)) {
-        wakeFromDollThen(() => startWalk(posX + (goRight ? span : -span), true, chosen));
+        wakeFromDollThen(() => startWalk(posX + (goRight ? span : -span), true, chosen, isAuto));
       } else {
         if (fromDoll) triggerSkinFx();
-        startWalk(posX + (goRight ? span : -span), true, chosen);
+        startWalk(posX + (goRight ? span : -span), true, chosen, isAuto);
       }
       return;
     }
@@ -571,9 +622,21 @@
       enterDollRest(0.16);
       return;
     }
+    if (actionId === "derp") {
+      playTimedClip("Idle_Base", {
+        loop: THREE.LoopRepeat,
+        fade: 0.16,
+        duration: 2800,
+        expr: "derp",
+        vMode: "human",
+      });
+      speakAction("derp", { holdMs: 2800 });
+      return;
+    }
     if (actionId === "dance") {
       // Video-matched TFT dance sequence:
       // Dance_In (playful -> Eye_Scallion + shock burst -> happy laugh) -> Dance_Loop (releases Eye_Scallion into native Dance_Loop expressions + dance floor FX)
+      speakAction("dance", { holdMs: 2800 });
       const danceIn = findClip(/^dance_in$/i, "");
       const danceLoop = findClip(/^dance_loop$/i);
       if (danceIn && actions[danceIn]) {
@@ -604,18 +667,25 @@
     }
   }
 
-  function runRadialAction(actionId) {
+  function runRadialAction(actionId, isAuto = false) {
+    if (actionId === "speech") {
+      settings.speechEnabled = !settings.speechEnabled;
+      chrome.storage.local.set({ speechEnabled: settings.speechEnabled });
+      syncSpeechButtonState();
+      if (!settings.speechEnabled) hideSpeech();
+      return;
+    }
     if (!mixer) return;
     if (state === "doll") {
       if (actionId === "death") return;
       if (actionId === "run") {
-        executeRadialAction("run", true);
+        executeRadialAction("run", true, isAuto);
         return;
       }
-      wakeFromDollThen(() => executeRadialAction(actionId, false));
+      wakeFromDollThen(() => executeRadialAction(actionId, false, isAuto));
       return;
     }
-    executeRadialAction(actionId, false);
+    executeRadialAction(actionId, false, isAuto);
   }
 
   function triggerQuickEmote() {
@@ -627,6 +697,7 @@
     const hurtClip = findClip(/damage_?hurt/i, "Interact");
     playTimedClip(hurtClip, { fade: 0.12, expr: "surprised", vMode: "human", useFinished: true });
     playSnip();
+    speakAction("interact");
   }
 
   function persistTimer(next) {
@@ -658,7 +729,8 @@
       playClip(alarmClip, THREE.LoopRepeat, 0.12, true);
     }
     setExpression("excited", 0);
-    showSpeech("Xoẹt! Xoẹt! Hết giờ rồi bạn ơi!", T.ALARM_MAX_MS);
+    if (speechPicker) speakAction("alarm", { holdMs: T.ALARM_MAX_MS });
+    else showSpeech("Xoẹt! Hết giờ rồi, nghỉ tay thôi!", T.ALARM_MAX_MS);
     if (!alarmOwner) {
       alarmOwner = TAB_ID;
       chrome.storage.local.set({ alarmOwner: TAB_ID });
@@ -681,10 +753,7 @@
       alarmOwner = null;
       chrome.storage.local.set({ alarmOwner: null });
     }
-    if (speechEl) {
-      speechEl.classList.remove("show");
-      speechHideAt = Infinity;
-    }
+    hideSpeech();
     if (state === "alarm") {
       if (mixer) goIdle(9000, 9000, true);
       else state = "idle";
@@ -742,17 +811,19 @@
 
   function runAutoBehavior() {
     const roll = Math.random();
-    if (roll < 0.45 && window.innerWidth > 480) {
+    if (roll < 0.40 && window.innerWidth > 480) {
       const step = (Math.random() < 0.5 ? -1 : 1) * (120 + Math.random() * 220);
       let tx = posX + step;
       if (tx < 20 || tx > window.innerWidth - PET_SIZE - 20) tx = posX - step;
-      startWalk(tx, false);
-    } else if (roll < 0.8 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
-      startDiveRelocate();
-    } else if (actions["Interact"]) {
+      startWalk(tx, false, "", true);
+    } else if (roll < 0.68 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
+      startDiveRelocate(true);
+    } else if (roll < 0.84 && actions["Interact"]) {
       playTimedClip("Interact", { fade: 0.18, expr: "playful", vMode: "human", useFinished: true });
+      speakAction("interact", { isAuto: true });
     } else {
-      goIdle();
+      playTimedClip("Idle_Base", { loop: THREE.LoopRepeat, fade: 0.16, duration: 2800, expr: "derp", vMode: "human" });
+      speakAction("derp", { holdMs: 2800, isAuto: true });
     }
   }
 
@@ -773,6 +844,7 @@
     menuEl.style.setProperty("--radial-dx", `${Math.round(dx)}px`);
     menuEl.style.setProperty("--radial-dy", `${Math.round(dy)}px`);
     syncDollButtonState();
+    syncSpeechButtonState();
     if (menuTooltipEl) menuTooltipEl.classList.remove("show");
     menuEl.classList.add("open");
   }
@@ -1086,24 +1158,39 @@
       .speech-bubble {
         position: absolute;
         left: 50%;
-        top: 2px;
-        max-width: 240px;
-        padding: 5px 11px;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.92);
-        border: 1px solid rgba(125, 211, 252, 0.52);
-        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.58);
+        top: 0;
+        width: max-content;
+        max-width: 210px;
+        padding: 6px 11px;
+        border-radius: 13px;
+        background: var(--gwen-bg, rgba(15, 23, 42, 0.92));
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55), 0 0 14px var(--gwen-glow, rgba(56, 189, 248, 0.25));
         color: #f8fafc;
         font-size: 11.5px;
         font-weight: 600;
-        line-height: 1.3;
+        line-height: 1.32;
         text-align: center;
         white-space: normal;
         pointer-events: none;
         opacity: 0;
         transform: translate(-50%, 6px) scale(0.9);
-        transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-        z-index: 3;
+        transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        z-index: 4;
+      }
+      .speech-bubble::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -5px;
+        width: 8px;
+        height: 8px;
+        background: var(--gwen-bg, rgba(15, 23, 42, 0.92));
+        border-right: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        border-bottom: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        transform: translateX(-50%) rotate(45deg);
       }
       .speech-bubble.show {
         opacity: 1;
@@ -1348,7 +1435,7 @@
 
       const showTip = () => {
         if (!menuTooltipEl) return;
-        menuTooltipEl.textContent = item.label;
+        menuTooltipEl.textContent = btn.dataset.label || item.label;
         menuTooltipEl.classList.add("show");
       };
       const hideTip = () => {
@@ -1370,6 +1457,7 @@
     });
     menuEl.prepend(ringEl);
     menuEl.appendChild(menuTooltipEl);
+    syncSpeechButtonState();
 
     timerPillEl = document.createElement("div");
     timerPillEl.className = "timer-pill";
@@ -1689,7 +1777,7 @@
     return box;
   }
 
-  function prepareSkinModel(root) {
+  function prepareSkinModel(root, skin, seq) {
     const alphaCache = new Map();
     const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
     const rig = {
@@ -1773,6 +1861,32 @@
     });
 
     rig.hasDualMeshes = rig.dollMeshes.length > 0 && rig.humanMeshes.length > 0;
+    const baseEye = rig.eyeMeshes.base;
+    if (baseEye && skin?.derpTex && baseEye.parent) {
+      const derpMesh = baseEye.clone();
+      if (baseEye.isSkinnedMesh && baseEye.skeleton) {
+        derpMesh.bind(baseEye.skeleton, baseEye.bindMatrix);
+      }
+      const derpMat = baseEye.material.clone();
+      derpMat.needsUpdate = true;
+      derpMesh.material = derpMat;
+      derpMesh.visible = false;
+      baseEye.parent.add(derpMesh);
+      rig.eyeMeshes.derp = derpMesh;
+
+      new THREE.TextureLoader().load(chrome.runtime.getURL(skin.derpTex), (tex) => {
+        if (seq !== skinLoadSeq || !modelRoot || modelRoot !== root) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+        derpMat.map = tex;
+        derpMat.needsUpdate = true;
+      });
+    }
     skinRig = rig;
     visualMode = "human";
     currentExpr = "normal";
@@ -1893,7 +2007,7 @@
           queuedStep = null;
 
           modelRoot = gltf.scene;
-          prepareSkinModel(modelRoot);
+          prepareSkinModel(modelRoot, skin, seq);
 
           // Compute bounds strictly from visible indexed triangles (ignores unindexed Env verts in Soul Fighter)
           let box = computeIndexedBounds(modelRoot);
@@ -2002,8 +2116,7 @@
           updateModelParts();
         }
         if (speechEl && speechHideAt < Infinity && now >= speechHideAt) {
-          speechEl.classList.remove("show");
-          speechHideAt = Infinity;
+          hideSpeech();
         }
 
         if ((state === "drag" || state === "doll") && now - lastMoveAt > 45) {
@@ -2197,16 +2310,17 @@
     if (now - lastTabReactAt < 12000 || Math.random() > 0.45) return;
     lastTabReactAt = now;
     if (Math.random() < 0.65) {
-      runRadialAction("interact");
+      runRadialAction("interact", true);
     } else {
-      runRadialAction("run");
+      runRadialAction("run", true);
     }
   }
 
   // Sync initial & live settings + timer state
-  chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
+  chrome.storage.local.get({ enabled: true, muted: false, speechEnabled: true, skin: "base", timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
     settings.enabled = res.enabled;
     settings.muted = res.muted;
+    settings.speechEnabled = Boolean(res.speechEnabled);
     settings.skin = getSkin(res.skin).id;
     timerState = T.normalizeTimer(res.timer);
     alarmOwner = res.alarmOwner || null;
@@ -2216,10 +2330,16 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.muted) settings.muted = Boolean(changes.muted.newValue);
+    if (changes.speechEnabled) {
+      settings.speechEnabled = Boolean(changes.speechEnabled.newValue);
+      syncSpeechButtonState();
+      if (!settings.speechEnabled) hideSpeech();
+    }
     if (changes.skin) {
       const nextSkin = getSkin(changes.skin.newValue).id;
       if (nextSkin !== settings.skin) {
         settings.skin = nextSkin;
+        hideSpeech();
         if (renderer && scene) {
           if (document.hidden) {
             skinDirty = true;
@@ -2253,6 +2373,7 @@
   document.addEventListener("visibilitychange", () => {
     if (stageEl) stageEl.classList.toggle("hibernated", document.hidden);
     if (document.hidden) {
+      hideSpeech();
       if (cancelDragFn) cancelDragFn();
       nextAlarmSnipAt = 0;
       soonSecondSnipAt = 0;

@@ -17,7 +17,7 @@
     normal: { eye: "base", mouth: "base" },
     happy_closed: { eye: "smile", mouth: "smile" },
     surprised: { eye: "surprise", mouth: "surprise" },
-    derp: { eye: "scallion", mouth: "surprise" },
+    derp: { eye: "derp", mouth: "smile" },
     wink_tongue: { eye: "tongue", mouth: "playful" },
     excited: { eye: "love", mouth: "smile" },
     playful: { eye: "playful", mouth: "playful" },
@@ -27,6 +27,7 @@
     base: {
       id: "base",
       glb: "assets/chibi_gwen.glb",
+      derpTex: "assets/Texture_Base_chibi_Gwen.png",
       accent: "#38bdf8",
       accent2: "#818cf8",
       shock: "#facc15",
@@ -39,6 +40,7 @@
     crystal_rose: {
       id: "crystal_rose",
       glb: "assets/chibi_crystal_rose_gwen.glb",
+      derpTex: "assets/Texture_Chibi_Crystal_Rose_Gwen.png",
       accent: "#f472b6",
       accent2: "#fbbf24",
       shock: "#fb7185",
@@ -51,6 +53,7 @@
     soul_fighter: {
       id: "soul_fighter",
       glb: "assets/chibi_soul_fighter_gwen.glb",
+      derpTex: "assets/Texture_Chibi_soul_fighter_gwen.png",
       accent: "#c084fc",
       accent2: "#22d3ee",
       shock: "#a855f7",
@@ -63,6 +66,7 @@
     cafe_cuties: {
       id: "cafe_cuties",
       glb: "assets/prestige_chibi_cafe_cuties_gwen.glb",
+      derpTex: "assets/Texture_Prestige_Chibi_Cafe_Cuties_Gwen.png",
       accent: "#fbbf24",
       accent2: "#60a5fa",
       shock: "#fde047",
@@ -74,7 +78,7 @@
     },
   };
 
-  // 5 selectable TFT radial menu actions with minimalist SVG paths (24x24 viewBox)
+  // 6 selectable TFT radial menu actions with minimalist SVG paths (24x24 viewBox)
   const RADIAL_ACTIONS = [
     {
       id: "interact",
@@ -100,6 +104,11 @@
       id: "dance",
       label: "Nhảy",
       svg: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    },
+    {
+      id: "derp",
+      label: "Mặt ngố mắt lé",
+      svg: '<circle cx="8.5" cy="9" r="3"/><circle cx="7.4" cy="9.8" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="3"/><circle cx="16.6" cy="8.2" r="1" fill="currentColor" stroke="none"/><path d="M8.5 15.2c1.2 1.8 5.8 1.8 7 0"/>',
     },
   ];
 
@@ -571,6 +580,16 @@
       enterDollRest(0.16);
       return;
     }
+    if (actionId === "derp") {
+      playTimedClip("Idle_Base", {
+        loop: THREE.LoopRepeat,
+        fade: 0.16,
+        duration: 2800,
+        expr: "derp",
+        vMode: "human",
+      });
+      return;
+    }
     if (actionId === "dance") {
       // Video-matched TFT dance sequence:
       // Dance_In (playful -> Eye_Scallion + shock burst -> happy laugh) -> Dance_Loop (releases Eye_Scallion into native Dance_Loop expressions + dance floor FX)
@@ -742,17 +761,17 @@
 
   function runAutoBehavior() {
     const roll = Math.random();
-    if (roll < 0.45 && window.innerWidth > 480) {
+    if (roll < 0.40 && window.innerWidth > 480) {
       const step = (Math.random() < 0.5 ? -1 : 1) * (120 + Math.random() * 220);
       let tx = posX + step;
       if (tx < 20 || tx > window.innerWidth - PET_SIZE - 20) tx = posX - step;
       startWalk(tx, false);
-    } else if (roll < 0.8 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
+    } else if (roll < 0.68 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
       startDiveRelocate();
-    } else if (actions["Interact"]) {
+    } else if (roll < 0.84 && actions["Interact"]) {
       playTimedClip("Interact", { fade: 0.18, expr: "playful", vMode: "human", useFinished: true });
     } else {
-      goIdle();
+      playTimedClip("Idle_Base", { loop: THREE.LoopRepeat, fade: 0.16, duration: 2800, expr: "derp", vMode: "human" });
     }
   }
 
@@ -1689,7 +1708,7 @@
     return box;
   }
 
-  function prepareSkinModel(root) {
+  function prepareSkinModel(root, skin, seq) {
     const alphaCache = new Map();
     const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
     const rig = {
@@ -1773,6 +1792,32 @@
     });
 
     rig.hasDualMeshes = rig.dollMeshes.length > 0 && rig.humanMeshes.length > 0;
+    const baseEye = rig.eyeMeshes.base;
+    if (baseEye && skin?.derpTex && baseEye.parent) {
+      const derpMesh = baseEye.clone();
+      if (baseEye.isSkinnedMesh && baseEye.skeleton) {
+        derpMesh.bind(baseEye.skeleton, baseEye.bindMatrix);
+      }
+      const derpMat = baseEye.material.clone();
+      derpMat.needsUpdate = true;
+      derpMesh.material = derpMat;
+      derpMesh.visible = false;
+      baseEye.parent.add(derpMesh);
+      rig.eyeMeshes.derp = derpMesh;
+
+      new THREE.TextureLoader().load(chrome.runtime.getURL(skin.derpTex), (tex) => {
+        if (seq !== skinLoadSeq || !modelRoot || modelRoot !== root) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+        derpMat.map = tex;
+        derpMat.needsUpdate = true;
+      });
+    }
     skinRig = rig;
     visualMode = "human";
     currentExpr = "normal";
@@ -1893,7 +1938,7 @@
           queuedStep = null;
 
           modelRoot = gltf.scene;
-          prepareSkinModel(modelRoot);
+          prepareSkinModel(modelRoot, skin, seq);
 
           // Compute bounds strictly from visible indexed triangles (ignores unindexed Env verts in Soul Fighter)
           let box = computeIndexedBounds(modelRoot);

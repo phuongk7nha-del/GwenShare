@@ -36,7 +36,10 @@
         "assets/chibi_crystal_rose_gwen.glb",
         "assets/chibi_soul_fighter_gwen.glb",
         "assets/prestige_chibi_cafe_cuties_gwen.glb",
-        "assets/expressions.png",
+        "assets/Texture_Base_chibi_Gwen.png",
+        "assets/Texture_Chibi_Crystal_Rose_Gwen.png",
+        "assets/Texture_Chibi_soul_fighter_gwen.png",
+        "assets/Texture_Prestige_Chibi_Cafe_Cuties_Gwen.png",
         "assets/snip.wav"
       ],
       "matches": ["<all_urls>"]

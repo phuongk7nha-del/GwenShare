@@ -2,6 +2,7 @@ const T = globalThis.__GWEN_TIMER;
 
 const btnEnabled = document.getElementById("toggleEnabled");
 const btnMuted = document.getElementById("toggleMuted");
+const btnSpeech = document.getElementById("toggleSpeech");
 const btnWave = document.getElementById("btnWave");
 const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
@@ -29,9 +30,12 @@ function renderSkin(skinId) {
   });
 }
 
-function renderSettings(enabled, muted) {
+function renderSettings(enabled, muted, speechEnabled) {
   btnEnabled.setAttribute("aria-checked", String(enabled));
   btnMuted.setAttribute("aria-checked", String(muted));
+  if (speechEnabled !== undefined) {
+    btnSpeech.setAttribute("aria-checked", String(speechEnabled));
+  }
   statusDot.classList.toggle("off", !enabled);
   statusText.textContent = enabled ? "Đang hoạt động (30 FPS)" : "Đã tắt (0 MB VRAM)";
   btnWave.disabled = !enabled;
@@ -113,8 +117,8 @@ function saveTimer(next) {
   renderTimer();
 }
 
-chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.DEFAULT_TIMER }, (res) => {
-  renderSettings(res.enabled, res.muted);
+chrome.storage.local.get({ enabled: true, muted: false, speechEnabled: true, skin: "base", timer: T.DEFAULT_TIMER }, (res) => {
+  renderSettings(res.enabled, res.muted, res.speechEnabled);
   renderSkin(res.skin);
   timerState = T.normalizeTimer(res.timer);
   if (timerState.mode === "countdown") syncInputsFromDuration(timerState.durationMs);
@@ -124,6 +128,9 @@ chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.D
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.skin) renderSkin(changes.skin.newValue);
+  if (changes.speechEnabled) {
+    btnSpeech.setAttribute("aria-checked", String(Boolean(changes.speechEnabled.newValue)));
+  }
   if (changes.timer) {
     timerState = T.normalizeTimer(changes.timer.newValue);
     if (timerState.mode === "countdown" && timerState.status === "idle") {
@@ -153,6 +160,12 @@ btnMuted.addEventListener("click", () => {
   const enabled = btnEnabled.getAttribute("aria-checked") === "true";
   chrome.storage.local.set({ muted: next });
   renderSettings(enabled, next);
+});
+
+btnSpeech.addEventListener("click", () => {
+  const next = btnSpeech.getAttribute("aria-checked") !== "true";
+  chrome.storage.local.set({ speechEnabled: next });
+  btnSpeech.setAttribute("aria-checked", String(next));
 });
 
 function switchMode(mode) {
