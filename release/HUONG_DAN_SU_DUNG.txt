@@ -6,7 +6,7 @@ Giải nén toàn bộ file ZIP ra một thư mục cố định trước khi d�
 
 
 ------------------------------------------------------------
-1. GWEN CURSOR (Thư mục: Gwen-Cursor)
+1. CÀI ĐẶT LẦN ĐẦU - GWEN CURSOR (Thư mục: Gwen-Cursor)
 ------------------------------------------------------------
 - Chạy file: GwenCursor.exe (không cần cài Python).
   * Nếu Windows Defender SmartScreen hiện cảnh báo, chọn
@@ -14,7 +14,7 @@ Giải nén toàn bộ file ZIP ra một thư mục cố định trước khi d�
 - App chạy ngầm ở khay hệ thống (System Tray, góc dưới bên phải
   màn hình, gần đồng hồ — có thể nằm trong mũi tên ^).
 - Chuột phải vào icon Gwen ở System Tray để điều chỉnh:
-  * Gwen Cursor Pack        : Bật / tắt bộ con trỏ kéo Gwen.
+  * Chọn 1 trong 4 Skin con trỏ & hiệu ứng Gwen.
   * Cursor FX Overlay       : Bật / tắt hiệu ứng vệt sương & nhát cắt.
   * Mute âm thanh           : Tắt / bật tiếng cắt kéo khi click.
   * Khôi phục chuột mặc định: Trả chuột Windows về như ban đầu.
@@ -25,7 +25,7 @@ Giải nén toàn bộ file ZIP ra một thư mục cố định trước khi d�
 
 
 ------------------------------------------------------------
-2. GWEN CHROME PET (Thư mục: Gwen-Chrome-Pet)
+2. CÀI ĐẶT LẦN ĐẦU - GWEN CHROME PET (Thư mục: Gwen-Chrome-Pet)
 ------------------------------------------------------------
 1. Mở Chrome (hoặc Edge / Cốc Cốc / Brave) và truy cập:
    chrome://extensions
@@ -36,3 +36,25 @@ Giải nén toàn bộ file ZIP ra một thư mục cố định trước khi d�
 4. Chọn thư mục "Gwen-Chrome-Pet" -> nhấn Select Folder.
 5. Tải lại trang web (F5) để Chibi Gwen xuất hiện.
    (Lưu ý: giữ nguyên thư mục Gwen-Chrome-Pet, không xóa sau khi cài.)
+
+
+------------------------------------------------------------
+3. CÁCH CẬP NHẬT KHI ĐÃ TẢI BẢN CŨ
+------------------------------------------------------------
+A. Cập nhật Gwen Chrome Pet:
+   1. Tải bản ZIP mới về và giải nén (hoặc chạy "git pull" nếu clone repo).
+   2. Chép đè thư mục "Gwen-Chrome-Pet" mới vào vị trí cũ
+      (hoặc giữ nguyên thư mục mới).
+   3. Vào chrome://extensions, bật "Developer mode", bấm nút
+      Reload (biểu tượng mũi tên xoay tròn) ở thẻ Gwen Chrome Pet
+      (hoặc Remove bản cũ rồi Load unpacked lại thư mục mới).
+   4. F5 lại tab web để nhận đủ skin, biểu cảm, thoại và hit-test mới.
+
+B. Cập nhật Gwen Cursor (Desktop):
+   1. Chuột phải icon Gwen dưới System Tray -> chọn "Khôi phục chuột
+      mặc định" (nếu cần), sau đó chọn "Thoát" để tắt hẳn app cũ.
+   2. Tải bản mới (hoặc "git pull"), chép đè GwenCursor.exe / mã nguồn
+      mới vào thư mục đang dùng.
+      * Lưu ý: Không chép đè file registry_backup.json của máy khác
+        (bản .exe tự lưu backup riêng tại %LOCALAPPDATA%\GwenCursor\).
+   3. Mở lại GwenCursor.exe và thử đổi 4 skin trên System Tray.

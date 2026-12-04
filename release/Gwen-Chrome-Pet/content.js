@@ -6,9 +6,12 @@
   const THREE = globalThis.__GWEN_THREE;
   const GLTFLoader = globalThis.__GWEN_GLTF?.GLTFLoader;
   const T = globalThis.__GWEN_TIMER;
+  const S = globalThis.__GWEN_SPEECH;
   if (!THREE || !GLTFLoader || !T) return;
+  const speechPicker = S ? S.createPicker() : null;
 
-  const PET_SIZE = 220;
+  const PET_SIZE = 288;
+  const STAGE_PAD = 44;
   const FPS_INTERVAL = 1000 / 30;
   const MAX_TILT_RAD = (25 * Math.PI) / 180;
 
@@ -110,9 +113,14 @@
       label: "Mặt ngố mắt lé",
       svg: '<circle cx="8.5" cy="9" r="3"/><circle cx="7.4" cy="9.8" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="3"/><circle cx="16.6" cy="8.2" r="1" fill="currentColor" stroke="none"/><path d="M8.5 15.2c1.2 1.8 5.8 1.8 7 0"/>',
     },
+    {
+      id: "speech",
+      label: "Bong bóng thoại",
+      svg: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+    },
   ];
 
-  let settings = { enabled: true, muted: false, skin: "base" };
+  let settings = { enabled: true, muted: false, speechEnabled: true, skin: "base" };
   let timerState = T.normalizeTimer(null);
   let hostEl = null;
   let stageEl = null;
@@ -136,6 +144,7 @@
   let speechEl = null;
   let mountAbort = null;
   let cancelDragFn = null;
+  let resetHitZoneFn = null;
   let renderer = null;
   let scene = null;
   let camera = null;
@@ -151,10 +160,14 @@
     scissorsMeshes: [],
     armsMeshes: [],
     flowerMeshes: [],
+    hitMeshes: [],
     eyeMeshes: {},
     mouthMeshes: {},
     hasDualMeshes: false,
   };
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const rayHits = [];
   let visualMode = "human"; // human | dance_in | dance_loop | doll_enter | doll_run | doll_wake | doll_wake_rose | doll_to_human
   let deathSwapBurstDone = false;
   let activeWalkClip = "";
@@ -163,8 +176,8 @@
   let rafId = 0;
   let mounting = false;
 
-  let posX = Math.max(16, window.innerWidth - PET_SIZE - 28);
-  let posY = Math.max(16, window.innerHeight - PET_SIZE + 6);
+  let posX = Math.max(-STAGE_PAD, window.innerWidth - PET_SIZE + 6);
+  let posY = Math.max(-12, window.innerHeight - PET_SIZE + 34);
   let state = "idle"; // idle | walk | emote | doll | drag | alarm
   let queuedStep = null;
   let walkTargetX = null;
@@ -175,6 +188,7 @@
   let currentExpr = "normal";
   let exprHideAt = Infinity;
   let speechHideAt = Infinity;
+  let lastAutoSpeechAt = 0;
   let lastScrollY = window.scrollY || 0;
   let lastScrollAt = 0;
   let lastScrollReactAt = 0;
@@ -277,17 +291,46 @@
   }
 
   function clampToViewport(x, y) {
-    const maxX = Math.max(8, window.innerWidth - PET_SIZE - 8);
-    const maxY = Math.max(8, window.innerHeight - PET_SIZE + 8);
+    const minX = -STAGE_PAD;
+    const maxX = Math.max(minX, window.innerWidth - PET_SIZE + STAGE_PAD);
+    const minY = -12;
+    const maxY = Math.max(minY, window.innerHeight - PET_SIZE + STAGE_PAD);
     return {
-      x: Math.max(-16, Math.min(maxX, x)),
-      y: Math.max(8, Math.min(maxY, y)),
+      x: Math.max(minX, Math.min(maxX, x)),
+      y: Math.max(minY, Math.min(maxY, y)),
     };
   }
 
   function applyHostPos() {
     if (!hostEl) return;
     hostEl.style.transform = `translate3d(${Math.round(posX)}px, ${Math.round(posY)}px, 0)`;
+  }
+
+  function isInsideStage(clientX, clientY) {
+    return (
+      clientX >= posX &&
+      clientX <= posX + PET_SIZE &&
+      clientY >= posY &&
+      clientY <= posY + PET_SIZE
+    );
+  }
+
+  function hitTestModel(clientX, clientY) {
+    if (!modelRoot || !camera || document.hidden || !isInsideStage(clientX, clientY)) {
+      return false;
+    }
+    pointerNdc.set(
+      ((clientX - posX) / PET_SIZE) * 2 - 1,
+      -((clientY - posY) / PET_SIZE) * 2 + 1
+    );
+    raycaster.setFromCamera(pointerNdc, camera);
+    for (const m of skinRig.hitMeshes) {
+      if (!m.visible) continue;
+      rayHits.length = 0;
+      raycaster.intersectObject(m, false, rayHits);
+      if (rayHits.length > 0) return true;
+    }
+    return false;
   }
 
   function pickExistingClip(candidates) {
@@ -304,11 +347,30 @@
     updateModelParts();
   }
 
-  function showSpeech(text, holdMs = 2200) {
-    if (!speechEl) return;
+  function hideSpeech() {
+    if (speechEl) speechEl.classList.remove("show");
+    speechHideAt = Infinity;
+  }
+
+  function showSpeech(text, holdMs = 2600) {
+    if (!speechEl || !settings.speechEnabled || document.hidden || !text) {
+      hideSpeech();
+      return;
+    }
     speechEl.textContent = text;
     speechEl.classList.add("show");
     speechHideAt = performance.now() + holdMs;
+  }
+
+  function speakAction(actionId, { holdMs = 2600, isAuto = false } = {}) {
+    if (!speechPicker || !settings.speechEnabled || document.hidden) return;
+    if (isAuto) {
+      const now = performance.now();
+      if (now - lastAutoSpeechAt < 12000) return;
+      lastAutoSpeechAt = now;
+    }
+    const line = speechPicker.pickLine(actionId, settings.skin);
+    if (line) showSpeech(line, holdMs);
   }
 
   function findClip(nameOrRegex, fallback = "Idle_Base") {
@@ -372,6 +434,15 @@
     if (btn) btn.classList.toggle("active", state === "doll");
   }
 
+  function syncSpeechButtonState() {
+    const btn = radialBtnById.speech;
+    if (!btn) return;
+    btn.classList.toggle("active", settings.speechEnabled);
+    const label = settings.speechEnabled ? "Tắt bong bóng thoại" : "Bật bong bóng thoại";
+    btn.setAttribute("aria-label", label);
+    btn.dataset.label = label;
+  }
+
   function playTimedClip(clipName, opts = {}) {
     const {
       loop = THREE.LoopOnce,
@@ -403,7 +474,7 @@
     return act;
   }
 
-  function enterDollRest(fade = 0.16) {
+  function enterDollRest(fade = 0.16, { silent = false } = {}) {
     if (!mixer) return;
     state = "doll";
     queuedStep = null;
@@ -417,6 +488,7 @@
     syncDollButtonState();
     playClip(findClip(/^death$/i), THREE.LoopOnce, fade);
     setExpression("normal", 0);
+    if (!silent) speakAction("doll_rest");
   }
 
   function enterSpawnDoll() {
@@ -428,10 +500,10 @@
         expr: "excited",
         vMode: "human",
         useFinished: true,
-        next: () => enterDollRest(0.16),
+        next: () => enterDollRest(0.16, { silent: true }),
       });
     } else {
-      enterDollRest(0.1);
+      enterDollRest(0.1, { silent: true });
     }
   }
 
@@ -450,9 +522,9 @@
     nextAutoAt = performance.now() + delayMin + Math.random() * delaySpread;
   }
 
-  function startWalk(destX, fast = false, forcedClip = "") {
-    const minX = 16;
-    const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE - 16);
+  function startWalk(destX, fast = false, forcedClip = "", isAuto = false) {
+    const minX = -STAGE_PAD + 16;
+    const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE + STAGE_PAD - 16);
     const tx = Math.max(minX, Math.min(maxX, destX));
     if (Math.abs(tx - posX) < 30) {
       goIdle();
@@ -472,9 +544,10 @@
     targetYaw = tx > posX ? 1.15 : -1.15;
     playClip(runClip, THREE.LoopRepeat, 0.16, wasDoll);
     setExpression(isDollRun ? "normal" : "playful", 0);
+    speakAction("run", { isAuto });
   }
 
-  function startDiveRelocate() {
+  function startDiveRelocate(isAuto = false) {
     if (!mixer || !actions["Dive_In"] || !actions["Dive_Out"]) {
       goIdle();
       return;
@@ -485,20 +558,21 @@
       vMode: "human",
       useFinished: true,
       next: () => {
-        const minX = 16;
-        const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE - 16);
+        const minX = -STAGE_PAD + 16;
+        const maxX = Math.max(minX + 40, window.innerWidth - PET_SIZE + STAGE_PAD - 16);
         let nx = minX + Math.random() * (maxX - minX);
         if (maxX - minX > 260 && Math.abs(nx - posX) < 120) {
           nx = posX < (minX + maxX) * 0.5 ? maxX - Math.random() * 140 : minX + Math.random() * 140;
         }
-        const baseBottomY = Math.max(16, window.innerHeight - PET_SIZE + 6);
-        const minY = Math.max(16, baseBottomY - Math.min(110, window.innerHeight * 0.16));
+        const baseBottomY = Math.max(-12, window.innerHeight - PET_SIZE + 34);
+        const minY = Math.max(-12, baseBottomY - Math.min(110, window.innerHeight * 0.16));
         const ny = minY + Math.random() * Math.max(0, baseBottomY - minY);
         const c = clampToViewport(nx, ny);
         posX = c.x;
         posY = c.y;
         applyHostPos();
         triggerSkinFx();
+        speakAction("dive", { isAuto });
         // After Dive_Out finishes, return to normal active idle (never auto-lock into Doll)
         playTimedClip("Dive_Out", {
           fade: 0.12,
@@ -518,6 +592,7 @@
     const roseClip = isCrystalRose ? findClip(/laughroseloop/i, "") : "";
     const laugh1 = roseClip || findClip(/^laugh0?1$/i, "");
     const laugh2 = findClip(/^laugh0?2$/i, "");
+    speakAction("doll_wake");
 
     const popToHuman = () => {
       triggerSkinFx();
@@ -553,15 +628,17 @@
     }
   }
 
-  function executeRadialAction(actionId, fromDoll = false) {
+  function executeRadialAction(actionId, fromDoll = false, isAuto = false) {
     if (!mixer) return;
     if (actionId === "interact") {
       playTimedClip(findClip(/^interact$/i), { expr: "playful", vMode: "human", useFinished: true });
+      speakAction("interact", { isAuto });
       return;
     }
     if (actionId === "taunt") {
       playSnip();
       playTimedClip(findClip(/tuant/i, "Interact"), { expr: "wink_tongue", vMode: "human", useFinished: true });
+      speakAction("interact");
       return;
     }
     if (actionId === "run") {
@@ -569,10 +646,10 @@
       const goRight = posX < window.innerWidth * 0.5;
       const chosen = pickRandomRunClip();
       if (fromDoll && !/^run0?1$/i.test(chosen)) {
-        wakeFromDollThen(() => startWalk(posX + (goRight ? span : -span), true, chosen));
+        wakeFromDollThen(() => startWalk(posX + (goRight ? span : -span), true, chosen, isAuto));
       } else {
         if (fromDoll) triggerSkinFx();
-        startWalk(posX + (goRight ? span : -span), true, chosen);
+        startWalk(posX + (goRight ? span : -span), true, chosen, isAuto);
       }
       return;
     }
@@ -588,11 +665,13 @@
         expr: "derp",
         vMode: "human",
       });
+      speakAction("derp", { holdMs: 2800 });
       return;
     }
     if (actionId === "dance") {
       // Video-matched TFT dance sequence:
       // Dance_In (playful -> Eye_Scallion + shock burst -> happy laugh) -> Dance_Loop (releases Eye_Scallion into native Dance_Loop expressions + dance floor FX)
+      speakAction("dance", { holdMs: 2800 });
       const danceIn = findClip(/^dance_in$/i, "");
       const danceLoop = findClip(/^dance_loop$/i);
       if (danceIn && actions[danceIn]) {
@@ -623,18 +702,25 @@
     }
   }
 
-  function runRadialAction(actionId) {
+  function runRadialAction(actionId, isAuto = false) {
+    if (actionId === "speech") {
+      settings.speechEnabled = !settings.speechEnabled;
+      chrome.storage.local.set({ speechEnabled: settings.speechEnabled });
+      syncSpeechButtonState();
+      if (!settings.speechEnabled) hideSpeech();
+      return;
+    }
     if (!mixer) return;
     if (state === "doll") {
       if (actionId === "death") return;
       if (actionId === "run") {
-        executeRadialAction("run", true);
+        executeRadialAction("run", true, isAuto);
         return;
       }
-      wakeFromDollThen(() => executeRadialAction(actionId, false));
+      wakeFromDollThen(() => executeRadialAction(actionId, false, isAuto));
       return;
     }
-    executeRadialAction(actionId, false);
+    executeRadialAction(actionId, false, isAuto);
   }
 
   function triggerQuickEmote() {
@@ -646,6 +732,7 @@
     const hurtClip = findClip(/damage_?hurt/i, "Interact");
     playTimedClip(hurtClip, { fade: 0.12, expr: "surprised", vMode: "human", useFinished: true });
     playSnip();
+    speakAction("interact");
   }
 
   function persistTimer(next) {
@@ -677,7 +764,8 @@
       playClip(alarmClip, THREE.LoopRepeat, 0.12, true);
     }
     setExpression("excited", 0);
-    showSpeech("Xoẹt! Xoẹt! Hết giờ rồi bạn ơi!", T.ALARM_MAX_MS);
+    if (speechPicker) speakAction("alarm", { holdMs: T.ALARM_MAX_MS });
+    else showSpeech("Xoẹt! Hết giờ rồi, nghỉ tay thôi!", T.ALARM_MAX_MS);
     if (!alarmOwner) {
       alarmOwner = TAB_ID;
       chrome.storage.local.set({ alarmOwner: TAB_ID });
@@ -700,10 +788,7 @@
       alarmOwner = null;
       chrome.storage.local.set({ alarmOwner: null });
     }
-    if (speechEl) {
-      speechEl.classList.remove("show");
-      speechHideAt = Infinity;
-    }
+    hideSpeech();
     if (state === "alarm") {
       if (mixer) goIdle(9000, 9000, true);
       else state = "idle";
@@ -764,14 +849,16 @@
     if (roll < 0.40 && window.innerWidth > 480) {
       const step = (Math.random() < 0.5 ? -1 : 1) * (120 + Math.random() * 220);
       let tx = posX + step;
-      if (tx < 20 || tx > window.innerWidth - PET_SIZE - 20) tx = posX - step;
-      startWalk(tx, false);
+      if (tx < -STAGE_PAD + 20 || tx > window.innerWidth - PET_SIZE + STAGE_PAD - 20) tx = posX - step;
+      startWalk(tx, false, "", true);
     } else if (roll < 0.68 && window.innerWidth > 360 && actions["Dive_In"] && actions["Dive_Out"]) {
-      startDiveRelocate();
+      startDiveRelocate(true);
     } else if (roll < 0.84 && actions["Interact"]) {
       playTimedClip("Interact", { fade: 0.18, expr: "playful", vMode: "human", useFinished: true });
+      speakAction("interact", { isAuto: true });
     } else {
       playTimedClip("Idle_Base", { loop: THREE.LoopRepeat, fade: 0.16, duration: 2800, expr: "derp", vMode: "human" });
+      speakAction("derp", { holdMs: 2800, isAuto: true });
     }
   }
 
@@ -792,6 +879,7 @@
     menuEl.style.setProperty("--radial-dx", `${Math.round(dx)}px`);
     menuEl.style.setProperty("--radial-dy", `${Math.round(dy)}px`);
     syncDollButtonState();
+    syncSpeechButtonState();
     if (menuTooltipEl) menuTooltipEl.classList.remove("show");
     menuEl.classList.add("open");
   }
@@ -903,22 +991,25 @@
       }
       .hit-zone {
         position: absolute;
-        left: 38px;
-        top: 26px;
-        width: 144px;
-        height: 182px;
-        border-radius: 64px;
-        pointer-events: auto;
-        cursor: grab;
+        inset: 0;
+        pointer-events: none;
+        cursor: default;
         z-index: 3;
       }
-      .hit-zone.dragging { cursor: grabbing; }
+      .hit-zone.hit-active {
+        pointer-events: auto;
+        cursor: grab;
+      }
+      .hit-zone.dragging {
+        pointer-events: auto;
+        cursor: grabbing;
+      }
 
-      /* Compact per-skin TFT dance environment (stays inside 220x220 stage, GPU compositor only) */
+      /* Compact per-skin TFT dance environment (stays inside 288x288 stage, GPU compositor only) */
       .dance-env {
         position: absolute;
         left: 50%;
-        bottom: 18px;
+        bottom: 44px;
         width: 196px;
         height: 92px;
         transform: translateX(-50%) scale(0.55);
@@ -994,7 +1085,7 @@
       .dance-shock {
         position: absolute;
         left: 52%;
-        top: 6px;
+        top: 32px;
         width: 58px;
         height: 44px;
         transform: translateX(-50%) scale(0.35) translateY(12px);
@@ -1105,24 +1196,39 @@
       .speech-bubble {
         position: absolute;
         left: 50%;
-        top: 2px;
-        max-width: 240px;
-        padding: 5px 11px;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.92);
-        border: 1px solid rgba(125, 211, 252, 0.52);
-        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.58);
+        top: 10px;
+        width: max-content;
+        max-width: 210px;
+        padding: 6px 11px;
+        border-radius: 13px;
+        background: var(--gwen-bg, rgba(15, 23, 42, 0.92));
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55), 0 0 14px var(--gwen-glow, rgba(56, 189, 248, 0.25));
         color: #f8fafc;
         font-size: 11.5px;
         font-weight: 600;
-        line-height: 1.3;
+        line-height: 1.32;
         text-align: center;
         white-space: normal;
         pointer-events: none;
         opacity: 0;
         transform: translate(-50%, 6px) scale(0.9);
-        transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-        z-index: 3;
+        transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        z-index: 4;
+      }
+      .speech-bubble::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -5px;
+        width: 8px;
+        height: 8px;
+        background: var(--gwen-bg, rgba(15, 23, 42, 0.92));
+        border-right: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        border-bottom: 1px solid var(--gwen-border, rgba(125, 211, 252, 0.56));
+        transform: translateX(-50%) rotate(45deg);
       }
       .speech-bubble.show {
         opacity: 1;
@@ -1133,7 +1239,7 @@
       .timer-pill {
         position: absolute;
         left: 50%;
-        bottom: 2px;
+        bottom: 24px;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -1367,7 +1473,7 @@
 
       const showTip = () => {
         if (!menuTooltipEl) return;
-        menuTooltipEl.textContent = item.label;
+        menuTooltipEl.textContent = btn.dataset.label || item.label;
         menuTooltipEl.classList.add("show");
       };
       const hideTip = () => {
@@ -1389,6 +1495,7 @@
     });
     menuEl.prepend(ringEl);
     menuEl.appendChild(menuTooltipEl);
+    syncSpeechButtonState();
 
     timerPillEl = document.createElement("div");
     timerPillEl.className = "timer-pill";
@@ -1470,7 +1577,7 @@
     (document.body || document.documentElement).appendChild(hostEl);
     syncTimerUi(Date.now());
 
-    // Drag & Drop + Left-click + Right-click radial menu on hitZone (zero global drag listeners)
+    // Drag & Drop + Left-click + Right-click radial menu with model-hugging raycast hit-test
     let dragging = false;
     let dragFromDoll = false;
     let activePointerId = null;
@@ -1481,9 +1588,29 @@
     let prevMoveX = 0, prevMoveAt = 0;
     let lastShakeDir = 0;
     const shakeFlips = [];
+    let hitActive = false;
+    let wasInsideStage = false;
+    let lastRaycastAt = 0;
+    let lastRayX = -9999;
+    let lastRayY = -9999;
 
-    hitZone.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+    function setHitActive(next) {
+      if (hitActive === next) return;
+      hitActive = next;
+      hitZone.classList.toggle("hit-active", next);
+    }
+
+    resetHitZoneFn = () => {
+      wasInsideStage = false;
+      setHitActive(false);
+    };
+
+    function isOverPetUi(e) {
+      const path = e.composedPath ? e.composedPath() : [];
+      return path.includes(menuEl) || path.includes(timerPillEl);
+    }
+
+    function beginDragOrClick(e) {
       e.preventDefault();
       e.stopPropagation();
       dragging = true;
@@ -1499,6 +1626,22 @@
       origY = posY;
       try { hitZone.setPointerCapture(e.pointerId); } catch {}
       hitZone.classList.add("dragging");
+    }
+
+    function toggleContextMenu(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menuEl.classList.contains("open")) closeMenu();
+      else openMenu();
+    }
+
+    hitZone.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      if (!hitTestModel(e.clientX, e.clientY)) {
+        setHitActive(false);
+        return;
+      }
+      beginDragOrClick(e);
     });
 
     hitZone.addEventListener("pointermove", (e) => {
@@ -1559,6 +1702,9 @@
           if (hitZone.hasPointerCapture(pid)) hitZone.releasePointerCapture(pid);
         } catch {}
       }
+      if (cancelled || !e || e.clientX == null || !isInsideStage(e.clientX, e.clientY)) {
+        setHitActive(false);
+      }
       if (cancelled) {
         if (moved && !wasDoll) {
           if (mixer) goIdle();
@@ -1581,7 +1727,7 @@
         const landClip = actions["Idle_In"] ? "Idle_In" : "Dive_Out";
         const act = playTimedClip(landClip, { fade: 0.14 });
         const dur = act ? Math.min(2600, Math.max(950, act.getClip().duration * 1000)) : 1200;
-        const dropExpr = posY < window.innerHeight - PET_SIZE - 40 ? "wink_tongue" : "happy_closed";
+        const dropExpr = posY < window.innerHeight - PET_SIZE - 6 ? "wink_tongue" : "happy_closed";
         setExpression(dropExpr, Math.max(2000, dur), true);
         showSpeech("Đáp đất an toàn!", 2200);
       } else {
@@ -1596,11 +1742,48 @@
     hitZone.addEventListener("lostpointercapture", (e) => finishPointer(e, false));
 
     hitZone.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (menuEl.classList.contains("open")) closeMenu();
-      else openMenu();
+      if (!hitTestModel(e.clientX, e.clientY)) {
+        setHitActive(false);
+        return;
+      }
+      toggleContextMenu(e);
     });
+
+    window.addEventListener("pointermove", (e) => {
+      if (dragging || document.hidden) return;
+      if (!isInsideStage(e.clientX, e.clientY)) {
+        wasInsideStage = false;
+        setHitActive(false);
+        return;
+      }
+      const now = performance.now();
+      if (wasInsideStage && (now - lastRaycastAt < 40 || Math.hypot(e.clientX - lastRayX, e.clientY - lastRayY) < 2)) {
+        return;
+      }
+      wasInsideStage = true;
+      lastRaycastAt = now;
+      lastRayX = e.clientX;
+      lastRayY = e.clientY;
+      setHitActive(hitTestModel(e.clientX, e.clientY));
+    }, { passive: true, signal });
+
+    window.addEventListener("pointerdown", (e) => {
+      if (dragging || hitActive || e.button !== 0) return;
+      if (!isInsideStage(e.clientX, e.clientY) || isOverPetUi(e)) return;
+      if (hitTestModel(e.clientX, e.clientY)) {
+        setHitActive(true);
+        beginDragOrClick(e);
+      }
+    }, { capture: true, signal });
+
+    window.addEventListener("contextmenu", (e) => {
+      if (dragging || hitActive) return;
+      if (!isInsideStage(e.clientX, e.clientY) || isOverPetUi(e)) return;
+      if (hitTestModel(e.clientX, e.clientY)) {
+        setHitActive(true);
+        toggleContextMenu(e);
+      }
+    }, { capture: true, signal });
 
     document.addEventListener("pointerdown", onDocPointerDown, { capture: true, signal });
     document.addEventListener("keydown", onDocKeyDown, { capture: true, signal });
@@ -1717,6 +1900,7 @@
       scissorsMeshes: [],
       armsMeshes: [],
       flowerMeshes: [],
+      hitMeshes: [],
       eyeMeshes: {},
       mouthMeshes: {},
       hasDualMeshes: false,
@@ -1792,6 +1976,19 @@
     });
 
     rig.hasDualMeshes = rig.dollMeshes.length > 0 && rig.humanMeshes.length > 0;
+    rig.hitMeshes = [
+      ...rig.humanMeshes,
+      ...rig.dollMeshes,
+      ...rig.scissorsMeshes,
+      ...rig.armsMeshes,
+      ...rig.flowerMeshes,
+    ].filter((m) => !/vfx/i.test(m.material?.name || ""));
+    for (const m of rig.hitMeshes) {
+      // SkinnedMesh.raycast tests bind-pose boundingSphere/Box; disable culling so animated poses stay hittable
+      m.frustumCulled = false;
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+      m.boundingBox = null;
+    }
     const baseEye = rig.eyeMeshes.base;
     if (baseEye && skin?.derpTex && baseEye.parent) {
       const derpMesh = baseEye.clone();
@@ -1955,8 +2152,8 @@
 
           // Keep uniform slightly downward-pitched TFT/Khada camera aimed at model chest/face
           const normH = Math.max(0.5, box.max.y - box.min.y);
-          camera.position.set(0, 2.51, 3.54);
-          camera.lookAt(0, normH * 0.52, 0);
+          camera.position.set(0, normH * 0.48 + 2.25, 4.82);
+          camera.lookAt(0, normH * 0.48, 0);
 
           mixer = new THREE.AnimationMixer(modelRoot);
           mixer.addEventListener("finished", (e) => {
@@ -2001,7 +2198,7 @@
         antialias: true,
         powerPreference: "low-power",
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(PET_SIZE, PET_SIZE);
       renderer.setClearColor(0x000000, 0);
       renderer.shadowMap.enabled = false;
@@ -2015,8 +2212,8 @@
       scene = new THREE.Scene();
       // TFT / Khada-style elevated camera (~25 deg downward pitch) aimed at chest/neck (~52% of 1.65 height)
       camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-      camera.position.set(0, 2.51, 3.54);
-      camera.lookAt(0, 0.86, 0);
+      camera.position.set(0, 3.04, 4.82);
+      camera.lookAt(0, 0.79, 0);
 
       scene.add(new THREE.AmbientLight(0xffffff, 0.95));
       scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x3b4d71, 1.35));
@@ -2047,8 +2244,7 @@
           updateModelParts();
         }
         if (speechEl && speechHideAt < Infinity && now >= speechHideAt) {
-          speechEl.classList.remove("show");
-          speechHideAt = Infinity;
+          hideSpeech();
         }
 
         if ((state === "drag" || state === "doll") && now - lastMoveAt > 45) {
@@ -2150,6 +2346,10 @@
       cancelDragFn();
       cancelDragFn = null;
     }
+    if (resetHitZoneFn) {
+      resetHitZoneFn();
+      resetHitZoneFn = null;
+    }
     if (mountAbort) {
       mountAbort.abort();
       mountAbort = null;
@@ -2180,6 +2380,7 @@
       scissorsMeshes: [],
       armsMeshes: [],
       flowerMeshes: [],
+      hitMeshes: [],
       eyeMeshes: {},
       mouthMeshes: {},
       hasDualMeshes: false,
@@ -2242,16 +2443,17 @@
     if (now - lastTabReactAt < 12000 || Math.random() > 0.45) return;
     lastTabReactAt = now;
     if (Math.random() < 0.65) {
-      runRadialAction("interact");
+      runRadialAction("interact", true);
     } else {
-      runRadialAction("run");
+      runRadialAction("run", true);
     }
   }
 
   // Sync initial & live settings + timer state
-  chrome.storage.local.get({ enabled: true, muted: false, skin: "base", timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
+  chrome.storage.local.get({ enabled: true, muted: false, speechEnabled: true, skin: "base", timer: T.DEFAULT_TIMER, alarmOwner: null }, (res) => {
     settings.enabled = res.enabled;
     settings.muted = res.muted;
+    settings.speechEnabled = Boolean(res.speechEnabled);
     settings.skin = getSkin(res.skin).id;
     timerState = T.normalizeTimer(res.timer);
     alarmOwner = res.alarmOwner || null;
@@ -2261,10 +2463,16 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.muted) settings.muted = Boolean(changes.muted.newValue);
+    if (changes.speechEnabled) {
+      settings.speechEnabled = Boolean(changes.speechEnabled.newValue);
+      syncSpeechButtonState();
+      if (!settings.speechEnabled) hideSpeech();
+    }
     if (changes.skin) {
       const nextSkin = getSkin(changes.skin.newValue).id;
       if (nextSkin !== settings.skin) {
         settings.skin = nextSkin;
+        hideSpeech();
         if (renderer && scene) {
           if (document.hidden) {
             skinDirty = true;
@@ -2298,7 +2506,9 @@
   document.addEventListener("visibilitychange", () => {
     if (stageEl) stageEl.classList.toggle("hibernated", document.hidden);
     if (document.hidden) {
+      hideSpeech();
       if (cancelDragFn) cancelDragFn();
+      if (resetHitZoneFn) resetHitZoneFn();
       nextAlarmSnipAt = 0;
       soonSecondSnipAt = 0;
       if (alarmOwner === TAB_ID) {
